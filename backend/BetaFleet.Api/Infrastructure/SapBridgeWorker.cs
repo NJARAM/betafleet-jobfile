@@ -47,9 +47,9 @@ public class SapBridgeWorker(IServiceScopeFactory scopes, IHttpClientFactory htt
                 var t = FinanceEndpoints.Totals(inv);
                 var payload = new
                 {
-                    inv.No, inv.Date, CardName = inv.Customer.Name, inv.Sbu, t.Vat, t.Total,
+                    inv.No, inv.Date, CardName = inv.Customer.Name, Sbu = inv.SbuCode ?? "ALL", inv.CurrencyCode, t.Vat, t.Total,
                     // Each line carries the job file and unit as cost-centre dimensions so profitability survives in SAP.
-                    Lines = inv.Lines.Select(l => new { l.Description, l.Amount, l.IsDisbursement, JobFile = l.JobId, CostCentre = l.Unit })
+                    Lines = inv.Lines.Select(l => new { l.Description, l.Amount, l.IsDisbursement, JobFile = l.JobId, CostCentre = l.UnitCode })
                 };
                 var res = await http.CreateClient("sap").PostAsJsonAsync(o.BridgeUrl.TrimEnd('/') + "/api/ar-invoices", payload, stop);
                 res.EnsureSuccessStatusCode();

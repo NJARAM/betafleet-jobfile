@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
-import { ErrorLine, JobLink, Loading, Modal, PageTop, Pill, Seg, Tabs, UNIT_SHORT, Unit, fmtDate, fmtDateTime, money, useToast } from '../ui';
+import { ErrorLine, JobLink, Loading, Modal, PageTop, Pill, Seg, Tabs, UNIT_SHORT, Unit, fmtDate, fmtDateTime, useToast } from '../ui';
 import type { Activity, Expense, JobRow, Lookups } from '../types';
 
 export default function Expenses() {
@@ -62,27 +62,31 @@ function NewExpense({ onDone }: { onDone: () => void }) {
   const jobs = (useApi<JobRow[]>('/jobs').data ?? []).filter(j => j.stage !== 'Closed');
   const lk = useApi<Lookups>('/lookups').data;
   const toast = useToast();
-  const [f, setF] = useState({ jobId: '', unit: '', type: '', payee: '', amount: '', currency: 'USD', reference: '', rechargeable: false, notes: '' });
+  const [f, setF] = useState({ jobId: '', unit: '', expenseTypeId: 0, supplierId: 0, amount: '', currencyCode: 'USD', reference: '', rechargeable: false, notes: '' });
   const job = jobs.find(j => j.id === f.jobId) ?? jobs[0];
   const unit = job?.units.includes(f.unit) ? f.unit : job?.units[0] ?? 'C';
-  const types = lk?.expenseTypes[unit] ?? [];
-  const type = types.includes(f.type) ? f.type : types[0] ?? '';
+  // Expense types and payees come from master data; the unit filters the types.
+  const types = (lk?.expenseTypes ?? []).filter(t => t.unit === unit);
+  const type = types.find(t => t.id === f.expenseTypeId) ?? types[0];
+  const supplierId = f.supplierId || lk?.suppliers[0]?.id || 0;
   const amt = parseFloat(f.amount) || 0;
-  const save = useAction(() => api<{ id: string }>('/expenses', { body: { ...f, jobId: job?.id, unit, type, amount: amt } }), r => { toast(`${r.id} submitted to unit head`); onDone(); });
+  const save = useAction(() => api<{ id: string }>('/expenses', { body: { jobId: job?.id, expenseTypeId: type?.id, supplierId, amount: amt, currencyCode: f.currencyCode, reference: f.reference, rechargeable: f.rechargeable, notes: f.notes } }),
+    r => { toast(`${r.id} submitted to unit head`); onDone(); });
   return <div className="stack" style={{ maxWidth: 720 }}>
     <div className="fgrid">
       <label className="fl">Job file<select className="inp" value={job?.id ?? ''} onChange={e => setF({ ...f, jobId: e.target.value })}>{jobs.map(j => <option key={j.id} value={j.id}>{j.id} · {j.customer}</option>)}</select></label>
-      <label className="fl">Unit<select className="inp" value={unit} onChange={e => setF({ ...f, unit: e.target.value })}>{job?.units.map(u => <option key={u} value={u}>{UNIT_SHORT[u]}</option>)}</select></label>
-      <label className="fl">Expense type<select className="inp" value={type} onChange={e => setF({ ...f, type: e.target.value })}>{types.map(t => <option key={t}>{t}</option>)}</select></label>
-      <label className="fl">Payee<input className="inp" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} /></label>
+      <label className="fl">Unit<select className="inp" value={unit} onChange={e => setF({ ...f, unit: e.target.value, expenseTypeId: 0 })}>{job?.units.map(u => <option key={u} value={u}>{UNIT_SHORT[u]}</option>)}</select></label>
+      <label className="fl">Expense type<select className="inp" value={type?.id ?? ''} onChange={e => { const t = types.find(x => x.id === +e.target.value); setF({ ...f, expenseTypeId: +e.target.value, rechargeable: t?.defaultRechargeable ?? f.rechargeable }); }}>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+      <label className="fl">Payee<select className="inp" value={supplierId} onChange={e => setF({ ...f, supplierId: +e.target.value })}>{lk?.suppliers.map(s => <option key={s.id} value={s.id}>{s.name} · {s.category}</option>)}</select></label>
       <label className="fl">Amount<input className="inp num" inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
-      <label className="fl">Currency<select className="inp" value={f.currency} onChange={e => setF({ ...f, currency: e.target.value })}><option>USD</option><option>TZS</option><option>ZMW</option></select></label>
+      <label className="fl">Currency<select className="inp" value={f.currencyCode} onChange={e => setF({ ...f, currencyCode: e.target.value })}>{lk?.currencies.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></label>
       <label className="fl">Reference (receipt, invoice)<input className="inp" value={f.reference} onChange={e => setF({ ...f, reference: e.target.value })} /></label>
     </div>
+    <p className="muted small" style={{ margin: 0 }}>Payee not listed? Add it under Master data → Suppliers &amp; payees.</p>
     <label className="row"><input type="checkbox" checked={f.rechargeable} onChange={e => setF({ ...f, rechargeable: e.target.checked })} /> Recharge to customer (paid on behalf — billed at cost)</label>
     <label className="fl">Notes<textarea className="inp" value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></label>
-    <div className="muted small">Approval route: unit head{amt > 1000 ? ` → Finance (over ${money(1000)})` : ''} → Finance pays.</div>
+    <div className="muted small">Approval route: unit head → Finance if over the approval limit (System settings) → Finance pays.</div>
     <ErrorLine error={save.error} />
-    <div><button className="btn pri" disabled={save.isPending || !job} onClick={() => save.mutate()}>Submit expense</button></div>
+    <div><button className="btn pri" disabled={save.isPending || !job || !type} onClick={() => save.mutate()}>Submit expense</button></div>
   </div>;
 }

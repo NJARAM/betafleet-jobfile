@@ -12,6 +12,8 @@ public class User
     public required string PasswordHash { get; set; }
     public int? CustomerId { get; set; }               // customer-portal users see only this customer
     public Customer? Customer { get; set; }
+    public int? DriverId { get; set; }                 // driver-app users see only this driver's trips
+    public Driver? Driver { get; set; }
     public bool Active { get; set; } = true;
     public bool MustChangePassword { get; set; }
     public int FailedLogins { get; set; }

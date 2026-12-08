@@ -6,20 +6,12 @@ using Microsoft.EntityFrameworkCore;
 namespace BetaFleet.Api.Endpoints;
 
 public record RaiseInvoiceRequest(int CustomerId, int[] ChargeIds, string Mode); // Mode: consolidated | per-sbu
-public record AccessorialRequest(string JobId, string Unit, string Description, decimal Amount, string Reason);
-public record CreateExpenseRequest(string JobId, string Unit, string Type, string Payee, decimal Amount, string Currency, string? Reference, bool Rechargeable, string? Notes);
+public record AccessorialRequest(string JobId, int ChargeTypeId, string? Description, decimal Amount, string Reason);
+public record CreateExpenseRequest(string JobId, int ExpenseTypeId, int SupplierId, decimal Amount, string CurrencyCode, string? Reference, bool Rechargeable, string? Notes);
 public record PayRequest(string? Voucher);
 
 public static class FinanceEndpoints
 {
-    public static readonly Dictionary<string, string[]> ExpenseTypes = new()
-    {
-        ["C"] = ["Customs duty & taxes", "Port charges (TPA)", "Shipping line DO / container deposit", "Container storage at port", "Agency / documentation"],
-        ["W"] = ["Casual labour", "Forklift hire", "Fumigation", "Packing materials"],
-        ["D"] = ["Fuel top-up", "Driver allowance", "Parking & tolls", "Courier subcontractor"],
-        ["T"] = ["Border clearance fees", "Road permits / carbon tax", "Weighbridge / police fines", "On-road repair", "Extra fuel", "Escort fees"]
-    };
-
     public static void MapFinance(this RouteGroupBuilder api)
     {
         var b = api.MapGroup("/billing").WithTags("Billing");
@@ -41,13 +33,12 @@ public static class FinanceEndpoints
         });
 
         var e = api.MapGroup("/expenses").WithTags("Expense wizard");
-        e.MapGet("/types", () => ExpenseTypes);
         e.MapGet("/", async (AppDb db, string? status, string? unit) =>
-            await db.Expenses.Where(x => (status == null || x.Status == status) && (unit == null || x.Unit == unit)).OrderByDescending(x => x.Id).ToListAsync());
+            (await ExpenseQuery(db).Where(x => (status == null || x.Status == status) && (unit == null || x.ExpenseType.UnitCode == unit)).OrderByDescending(x => x.Id).ToListAsync()).Select(ExpenseRow));
         e.MapGet("/{id}", async (AppDb db, string id) =>
         {
-            var x = await db.Expenses.FindAsync(id);
-            return x is null ? Results.NotFound() : Results.Ok(new { Expense = x, History = await db.History("Expense", id) });
+            var x = await ExpenseQuery(db).FirstOrDefaultAsync(x => x.Id == id);
+            return x is null ? Results.NotFound() : Results.Ok(new { Expense = ExpenseRow(x), History = await db.History("Expense", id) });
         });
         e.MapPost("/", CreateExpense);
         e.MapPost("/{id}/approve", ApproveExpense);
@@ -57,11 +48,19 @@ public static class FinanceEndpoints
         api.MapGet("/profitability", Profitability).WithTags("Profitability");
     }
 
+    static IQueryable<Expense> ExpenseQuery(AppDb db) => db.Expenses.Include(x => x.ExpenseType).Include(x => x.Supplier);
+
+    public static object ExpenseRow(Expense e) => new
+    {
+        e.Id, e.JobId, Unit = e.ExpenseType.UnitCode, Type = e.ExpenseType.Name, e.ExpenseTypeId, Payee = e.Supplier.Name, e.SupplierId, e.Amount, Currency = e.CurrencyCode,
+        e.Reference, e.Rechargeable, e.Notes, e.Status, e.PaymentVoucher, e.RequestedBy, e.Date
+    };
+
     public static (decimal Services, decimal Disbursements, decimal Vat, decimal Total) Totals(Invoice inv)
     {
         var svc = inv.Lines.Where(l => !l.IsDisbursement).Sum(l => l.Amount);
         var disb = inv.Lines.Where(l => l.IsDisbursement).Sum(l => l.Amount);
-        var vat = Math.Round(svc * Invoice.VatRate, 2); // VAT on services only; disbursements are passed through at cost
+        var vat = Math.Round(svc * inv.VatRatePct / 100, 2); // VAT on services only; disbursements are passed through at cost
         return (svc, disb, vat, svc + disb + vat);
     }
 
@@ -70,36 +69,45 @@ public static class FinanceEndpoints
         var t = Totals(i);
         return new
         {
-            i.No, i.Date, Customer = i.Customer.Name, i.CustomerId, i.Sbu, i.Status, i.SapStatus, i.SapDocNo,
-            Jobs = i.Lines.Select(l => l.JobId).Distinct(), Lines = i.Lines, t.Services, t.Disbursements, t.Vat, t.Total
+            i.No, i.Date, Customer = i.Customer.Name, i.CustomerId, Sbu = i.SbuCode ?? "ALL", i.Status, i.SapStatus, i.SapDocNo, i.VatRatePct,
+            Jobs = i.Lines.Select(l => l.JobId).Distinct(), Lines = i.Lines.Select(l => new { l.Id, Unit = l.UnitCode, l.JobId, l.Description, l.Amount, l.IsDisbursement }),
+            t.Services, t.Disbursements, t.Vat, t.Total
         };
     }
 
-    static async Task<object> Billable(AppDb db, int? customerId)
+    static async Task<object> Billable(AppDb db, AppSettings settings, int? customerId)
     {
         var rows = await (from c in db.Charges
                           join j in db.Jobs on c.JobId equals j.Id
                           where c.InvoiceNo == null && (customerId == null || j.CustomerId == customerId) && (c.Revenue > 0 || c.Kind == ChargeKind.Disbursement)
-                          orderby c.JobId, c.Unit
-                          select new { c.Id, c.JobId, c.Unit, c.Description, Kind = c.Kind.ToString(), Amount = c.Kind == ChargeKind.Disbursement ? c.Cost : c.Revenue, c.Status, j.CustomerId, Customer = j.Customer.Name })
+                          orderby c.JobId, c.UnitCode
+                          select new { c.Id, c.JobId, Unit = c.UnitCode, c.Description, c.Kind, Amount = c.Kind == ChargeKind.Disbursement ? c.Cost : c.Revenue, c.Status, j.CustomerId, Customer = j.Customer.Name })
             .ToListAsync();
-        var customers = await db.Customers.OrderBy(c => c.Name).ToListAsync();
-        return new { Lines = rows, Customers = customers, VatRate = Invoice.VatRate };
+        var customers = await db.Customers.Where(c => c.Active).OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.CreditLimit, c.OpenBalance }).ToListAsync();
+        return new { Lines = rows.Select(r => new { r.Id, r.JobId, r.Unit, r.Description, Kind = r.Kind.ToString(), r.Amount, r.Status, r.CustomerId, r.Customer }), Customers = customers, VatRate = await settings.Dec(AppSettings.VatRatePct) / 100 };
     }
 
     static async Task<IResult> AddAccessorial(AppDb db, HttpContext ctx, AccessorialRequest r)
     {
         var actor = Actor.From(ctx); actor.Require(Roles.Finance, Roles.OpsManager);
-        if (r.Amount <= 0 || string.IsNullOrWhiteSpace(r.Description) || string.IsNullOrWhiteSpace(r.Reason)) throw new DomainException("Description, amount and reason are required.", 400);
-        await db.Jobs.Get(r.JobId, "Job");
-        db.Charges.Add(new Charge { JobId = r.JobId, Unit = r.Unit, Description = r.Description.Trim(), Kind = ChargeKind.Revenue, Revenue = r.Amount, Status = "Ready" });
-        db.AddTimeline(r.JobId, Units.Billing, $"Accessorial charge added · ${r.Amount:N2}", $"{r.Description} — {r.Reason}");
-        db.Log("Job", r.JobId, actor, $"Accessorial {r.Description} ${r.Amount:N2} · {r.Reason}");
+        if (r.Amount <= 0 || string.IsNullOrWhiteSpace(r.Reason)) throw new DomainException("Amount and reason are required.", 400);
+        var job = await db.Jobs.Include(j => j.Legs).FirstOrDefaultAsync(j => j.Id == r.JobId) ?? throw new DomainException("Job not found.", 404);
+        var type = await db.ChargeTypes.Get(r.ChargeTypeId, "Charge type");
+        if (!type.Active) throw new DomainException("This charge type is inactive.", 400);
+        if (type.UnitCode != Units.File && !job.Legs.Any(l => l.UnitCode == type.UnitCode)) throw new DomainException($"{job.Id} has no leg for this charge's unit.", 400);
+        var desc = string.IsNullOrWhiteSpace(r.Description) ? type.Name : r.Description.Trim();
+        db.Charges.Add(new Charge
+        {
+            JobId = r.JobId, UnitCode = type.UnitCode == Units.File ? job.Legs.First().UnitCode : type.UnitCode, ChargeTypeId = type.Id, Description = desc,
+            Kind = type.IsDisbursement ? ChargeKind.Disbursement : ChargeKind.Revenue, Revenue = type.IsDisbursement ? 0 : r.Amount, Cost = type.IsDisbursement ? r.Amount : 0, Status = "Ready"
+        });
+        db.AddTimeline(r.JobId, Units.Billing, $"Accessorial charge added · ${r.Amount:N2}", $"{desc} — {r.Reason}");
+        db.Log("Job", r.JobId, actor, $"Accessorial {desc} ${r.Amount:N2} · {r.Reason}");
         await db.SaveChangesAsync();
         return Results.NoContent();
     }
 
-    static async Task<IResult> RaiseInvoice(AppDb db, HttpContext ctx, RaiseInvoiceRequest r)
+    static async Task<IResult> RaiseInvoice(AppDb db, AppSettings settings, HttpContext ctx, RaiseInvoiceRequest r)
     {
         var actor = Actor.From(ctx); actor.Require(Roles.Finance);
         if (r.ChargeIds.Length == 0) throw new DomainException("Pick at least one ready line.", 400);
@@ -111,14 +119,15 @@ public static class FinanceEndpoints
         var notReady = charges.Where(c => c.Status != "Ready" || c.InvoiceNo != null).ToList();
         if (notReady.Count > 0) throw new DomainException("Only ready, unbilled lines can be invoiced: " + string.Join(", ", notReady.Select(c => c.Description)));
 
-        var groups = r.Mode == "per-sbu" ? charges.GroupBy(c => c.Unit).Select(g => (Sbu: g.Key, Items: g.ToList())).ToList() : [("ALL", charges)];
+        var vat = await settings.Dec(AppSettings.VatRatePct);
+        var groups = r.Mode == "per-sbu" ? charges.GroupBy(c => c.UnitCode).Select(g => ((string?)g.Key, g.ToList())).ToList() : [(null, charges)];
         var created = new List<Invoice>();
         foreach (var (sbu, items) in groups)
         {
-            var inv = new Invoice { No = await db.NextNumber("INV", "", 5), Date = Clock.Today, CustomerId = customer.Id, Customer = customer, Sbu = sbu };
+            var inv = new Invoice { No = await db.NextNumber("INV", "", 5), Date = Clock.Today, CustomerId = customer.Id, Customer = customer, SbuCode = sbu, CurrencyCode = customer.CurrencyCode, VatRatePct = vat };
             foreach (var c in items)
             {
-                inv.Lines.Add(new InvoiceLine { InvoiceNo = inv.No, ChargeId = c.Id, Unit = c.Unit, JobId = c.JobId, Description = c.Description, IsDisbursement = c.Kind == ChargeKind.Disbursement, Amount = c.Kind == ChargeKind.Disbursement ? c.Cost : c.Revenue });
+                inv.Lines.Add(new InvoiceLine { InvoiceNo = inv.No, ChargeId = c.Id, UnitCode = c.UnitCode, JobId = c.JobId, Description = c.Description, IsDisbursement = c.Kind == ChargeKind.Disbursement, Amount = c.Kind == ChargeKind.Disbursement ? c.Cost : c.Revenue });
                 c.Status = "Billed"; c.InvoiceNo = inv.No;
             }
             db.Invoices.Add(inv);
@@ -127,12 +136,13 @@ public static class FinanceEndpoints
         var total = created.Sum(i => Totals(i).Total);
         var warning = customer.OpenBalance + total > customer.CreditLimit ? $"Over credit limit: open ${customer.OpenBalance + total:N0} of ${customer.CreditLimit:N0}" : null;
         customer.OpenBalance += total;
+        var units = await JobRules.UnitMap(db);
         foreach (var j in jobs)
         {
             db.AddTimeline(j.Id, Units.Billing, $"Invoice raised · {string.Join(", ", created.Select(i => "INV " + i.No))}", "Queued for SAP Business One via integration bridge");
-            JobRules.Recompute(j);
+            JobRules.Recompute(j, units);
         }
-        foreach (var i in created) db.Log("Invoice", i.No, actor, $"Raised ({i.Sbu}) · ${Totals(i).Total:N2} · queued for SAP");
+        foreach (var i in created) db.Log("Invoice", i.No, actor, $"Raised ({i.SbuCode ?? "consolidated"}) · ${Totals(i).Total:N2} · queued for SAP");
         await db.SaveChangesAsync();
         return Results.Ok(new { Invoices = created.Select(InvoiceRow), Warning = warning });
     }
@@ -141,38 +151,44 @@ public static class FinanceEndpoints
     {
         var actor = Actor.From(ctx);
         if (r.Amount <= 0) throw new DomainException("Amount must be more than zero.", 400);
-        if (!ExpenseTypes.TryGetValue(r.Unit, out var types) || !types.Contains(r.Type)) throw new DomainException("Pick an expense type that belongs to the unit.", 400);
-        if (string.IsNullOrWhiteSpace(r.Payee)) throw new DomainException("Payee is required.", 400);
-        var job = await db.Jobs.Get(r.JobId, "Job");
-        if (!job.Units.Contains(r.Unit)) throw new DomainException($"{job.Id} has no {Units.Names[r.Unit]} leg.", 400);
+        var type = await db.ExpenseTypes.Get(r.ExpenseTypeId, "Expense type");
+        var supplier = await db.Suppliers.Get(r.SupplierId, "Payee");
+        var currency = await db.Currencies.FindAsync(r.CurrencyCode);
+        if (!type.Active || !supplier.Active || currency is not { Active: true }) throw new DomainException("Pick an active expense type, payee and currency.", 400);
+        var job = await db.Jobs.Include(j => j.Legs).FirstOrDefaultAsync(j => j.Id == r.JobId) ?? throw new DomainException("Job not found.", 404);
+        if (!job.Legs.Any(l => l.UnitCode == type.UnitCode)) throw new DomainException($"{job.Id} has no leg for the {type.Name} expense's unit.", 400);
         var id = await db.NextNumber("EXP", $"EXP-{Clock.Today.Year}-", 4);
         db.Expenses.Add(new Expense
         {
-            Id = id, JobId = r.JobId, Unit = r.Unit, Type = r.Type, Payee = r.Payee.Trim(), Amount = r.Amount, Currency = r.Currency, Reference = r.Reference ?? "",
+            Id = id, JobId = r.JobId, ExpenseTypeId = type.Id, SupplierId = supplier.Id, Amount = r.Amount, CurrencyCode = currency.Code, Reference = r.Reference ?? "",
             Rechargeable = r.Rechargeable, Notes = r.Notes ?? "", RequestedBy = actor.Name, Date = Clock.Today
         });
-        db.Log("Expense", id, actor, $"Submitted · {r.Currency} {r.Amount:N2}");
+        db.Log("Expense", id, actor, $"Submitted · {currency.Code} {r.Amount:N2}");
         await db.SaveChangesAsync();
         return Results.Created($"/api/expenses/{id}", new { id });
     }
 
-    static async Task<IResult> ApproveExpense(AppDb db, HttpContext ctx, string id)
+    /// Expense amount in base currency, for the approval limit.
+    static async Task<decimal> InBase(AppDb db, Expense x) => x.Amount * ((await db.Currencies.FindAsync(x.CurrencyCode))?.RateToBase ?? 1);
+
+    static async Task<IResult> ApproveExpense(AppDb db, AppSettings settings, HttpContext ctx, string id)
     {
         var actor = Actor.From(ctx);
         var x = await db.Expenses.Get(id, "Expense");
+        var limit = await settings.Dec(AppSettings.ExpenseFinanceLimit);
         switch (x.Status)
         {
             case ExpStatus.PendingHead:
                 actor.Require(Roles.UnitHead);
                 if (x.RequestedBy == actor.Name) throw new DomainException("You cannot approve your own expense.");
                 // Above the limit a second approval from Finance is needed.
-                x.Status = x.Amount > Expense.FinanceLimit ? ExpStatus.PendingFinance : ExpStatus.Approved;
-                db.Log("Expense", id, actor, x.Status == ExpStatus.PendingFinance ? $"Approved by unit head · over ${Expense.FinanceLimit:N0}, sent to Finance" : "Approved by unit head");
+                x.Status = await InBase(db, x) > limit ? ExpStatus.PendingFinance : ExpStatus.Approved;
+                db.Log("Expense", id, actor, x.Status == ExpStatus.PendingFinance ? $"Approved by unit head · over ${limit:N0}, sent to Finance" : "Approved by unit head");
                 break;
             case ExpStatus.PendingFinance:
                 actor.Require(Roles.Finance);
                 x.Status = ExpStatus.Approved;
-                db.Log("Expense", id, actor, $"Approved by Finance (over ${Expense.FinanceLimit:N0})");
+                db.Log("Expense", id, actor, $"Approved by Finance (over ${limit:N0})");
                 break;
             default: throw new DomainException($"Nothing to approve: expense is {x.Status}.");
         }
@@ -195,13 +211,17 @@ public static class FinanceEndpoints
     static async Task<IResult> PayExpense(AppDb db, HttpContext ctx, string id, PayRequest r)
     {
         var actor = Actor.From(ctx); actor.Require(Roles.Finance);
-        var x = await db.Expenses.Get(id, "Expense");
+        var x = await ExpenseQuery(db).FirstOrDefaultAsync(e => e.Id == id) ?? throw new DomainException("Expense not found.", 404);
         if (x.Status != ExpStatus.Approved) throw new DomainException("Only approved expenses can be paid.");
         x.Status = ExpStatus.Paid; x.PaymentVoucher = string.IsNullOrWhiteSpace(r.Voucher) ? await db.NextNumber("PV", $"PV-{Clock.Today.Year}-", 4) : r.Voucher.Trim();
         // A rechargeable expense becomes a disbursement line to bill the customer at cost.
         if (x.Rechargeable)
-            db.Charges.Add(new Charge { JobId = x.JobId, Unit = x.Unit, Description = $"{x.Type} — {x.Payee} (paid on behalf)", Kind = ChargeKind.Disbursement, Cost = x.Amount, Status = "Ready" });
-        db.AddTimeline(x.JobId, x.Unit, $"Expense paid · {x.Id}", $"{x.Type} · {x.Currency} {x.Amount:N2} · {x.PaymentVoucher}");
+        {
+            var disb = await db.ChargeTypes.FirstOrDefaultAsync(c => c.IsDisbursement && c.UnitCode == x.ExpenseType.UnitCode && c.Active)
+                       ?? await db.ChargeTypes.FirstOrDefaultAsync(c => c.Code == "GEN-DISB");
+            db.Charges.Add(new Charge { JobId = x.JobId, UnitCode = x.ExpenseType.UnitCode, ChargeTypeId = disb?.Id, Description = $"{x.ExpenseType.Name} — {x.Supplier.Name} (paid on behalf)", Kind = ChargeKind.Disbursement, Cost = x.Amount, CurrencyCode = x.CurrencyCode, Status = "Ready" });
+        }
+        db.AddTimeline(x.JobId, x.ExpenseType.UnitCode, $"Expense paid · {x.Id}", $"{x.ExpenseType.Name} · {x.CurrencyCode} {x.Amount:N2} · {x.PaymentVoucher}");
         db.Log("Expense", id, actor, $"Paid · {x.PaymentVoucher}");
         await db.SaveChangesAsync();
         return Results.NoContent();
@@ -209,30 +229,33 @@ public static class FinanceEndpoints
 
     static async Task<object> Profitability(AppDb db)
     {
-        var jobs = await db.Jobs.Include(j => j.Customer).Include(j => j.Charges).ToListAsync();
-        var expenses = await db.Expenses.Where(e => !e.Rechargeable && (e.Status == ExpStatus.Approved || e.Status == ExpStatus.Paid)).ToListAsync();
+        var units = await JobRules.UnitMap(db);
+        var jobs = await db.Jobs.Include(j => j.Customer).Include(j => j.Charges).Include(j => j.Legs).AsSplitQuery().ToListAsync();
+        var expenses = await db.Expenses.Include(e => e.ExpenseType).Where(e => !e.Rechargeable && (e.Status == ExpStatus.Approved || e.Status == ExpStatus.Paid)).ToListAsync();
         var fmCost = await db.FillingMasters.Where(f => f.Status == FmStatus.Disbursed || f.Status == FmStatus.Converted)
             .Select(f => new { f.JobId, Cost = f.Lines.Sum(l => l.Requested) }).ToListAsync();
+        var operating = units.Values.Where(u => u.IsOperational).OrderBy(u => u.SortOrder).ToList();
 
         var byJob = jobs.Select(j =>
         {
-            var units = Units.Ordered.Where(u => j.Units.Contains(u)).Select(u =>
+            var rows = j.Legs.OrderBy(l => units[l.UnitCode].SortOrder).Select(l =>
             {
-                var rev = j.Charges.Where(c => c.Unit == u && c.Kind == ChargeKind.Revenue).Sum(c => c.Revenue);
-                var cost = j.Charges.Where(c => c.Unit == u && c.Kind == ChargeKind.Revenue).Sum(c => c.Cost)
-                           + expenses.Where(e => e.JobId == j.Id && e.Unit == u).Sum(e => e.Amount)
+                var u = l.UnitCode;
+                var rev = j.Charges.Where(c => c.UnitCode == u && c.Kind == ChargeKind.Revenue).Sum(c => c.Revenue);
+                var cost = j.Charges.Where(c => c.UnitCode == u && c.Kind == ChargeKind.Revenue).Sum(c => c.Cost)
+                           + expenses.Where(e => e.JobId == j.Id && e.ExpenseType.UnitCode == u).Sum(e => e.Amount)
                            + (u == Units.Transit ? fmCost.Where(f => f.JobId == j.Id).Sum(f => f.Cost) : 0);
                 return new { Unit = u, Revenue = rev, Cost = cost, Margin = rev - cost };
             }).ToList();
-            var r = units.Sum(x => x.Revenue); var c = units.Sum(x => x.Cost);
-            return new { j.Id, Customer = j.Customer.Name, j.Stage, Revenue = r, Cost = c, Margin = r - c, MarginPct = r == 0 ? 0 : Math.Round((r - c) / r * 100, 1), Units = units };
+            var r = rows.Sum(x => x.Revenue); var c = rows.Sum(x => x.Cost);
+            return new { j.Id, Customer = j.Customer.Name, j.Stage, Revenue = r, Cost = c, Margin = r - c, MarginPct = r == 0 ? 0 : Math.Round((r - c) / r * 100, 1), Units = rows };
         }).OrderByDescending(x => x.Revenue).ToList();
 
-        var byUnit = Units.Ordered.Select(u =>
+        var byUnit = operating.Select(u =>
         {
-            var rows = byJob.SelectMany(j => j.Units).Where(x => x.Unit == u).ToList();
+            var rows = byJob.SelectMany(j => j.Units).Where(x => x.Unit == u.Code).ToList();
             var r = rows.Sum(x => x.Revenue); var c = rows.Sum(x => x.Cost);
-            return new { Unit = u, Name = Units.Names[u], Revenue = r, Cost = c, Margin = r - c, MarginPct = r == 0 ? 0 : Math.Round((r - c) / r * 100, 1) };
+            return new { Unit = u.Code, u.Name, Revenue = r, Cost = c, Margin = r - c, MarginPct = r == 0 ? 0 : Math.Round((r - c) / r * 100, 1) };
         });
         var byCustomer = byJob.GroupBy(j => j.Customer).Select(g => new { Customer = g.Key, Jobs = g.Count(), Revenue = g.Sum(x => x.Revenue), Cost = g.Sum(x => x.Cost), Margin = g.Sum(x => x.Margin) }).OrderByDescending(x => x.Revenue);
         return new { Jobs = byJob, Units = byUnit, Customers = byCustomer };

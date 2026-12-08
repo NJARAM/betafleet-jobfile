@@ -3,7 +3,8 @@ import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApi } from './api';
 import { ROLE_LABEL, useSession } from './session';
-import { Modal } from './ui';
+import { Modal, UNIT_NAMES, UNIT_SHORT } from './ui';
+import type { Lookups } from './types';
 import { ChangePasswordForm } from './pages/Login';
 
 type Counts = { handoffsWaiting: number; fmPending: number; expensesPending: number; expiredDocs: number; openJobCards: number };
@@ -28,6 +29,9 @@ export default function Layout() {
   const loc = useLocation();
   const staff = user!.role !== 'customer' && user!.role !== 'driver';
   const c = useApi<Counts>(staff ? '/dashboard' : null).data;
+  // Unit names are master data: keep the labels used across screens in step with them.
+  const lk = useApi<Lookups>(staff ? '/lookups' : null).data;
+  lk?.units.forEach(u => { UNIT_NAMES[u.code] = u.name; UNIT_SHORT[u.code] = u.shortName; });
   const [open, setOpen] = useState<Record<string, boolean>>({ C: true, T: true });
   const [pw, setPw] = useState(false);
   const only = ALLOWED[user!.role];
@@ -76,7 +80,9 @@ export default function Layout() {
           <Item to="/tyres">{icon('M12 3a9 9 0 100 18 9 9 0 000-18M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7')}Tyre management</Item>
           <Item to="/compliance" count={c?.expiredDocs} bad>{icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4')}Compliance</Item>
           <Item to="/driver">{icon('M7 2h10v20H7zM11 18h2')}Driver app</Item>
-          {user!.role === 'admin' && <><div className="grp">ADMINISTRATION</div><Item to="/users">{icon('M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7M21 19v-1a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8')}Users</Item></>}
+          <div className="grp">ADMINISTRATION</div>
+          <Item to="/master-data">{icon('M4 6h16M4 12h16M4 18h10')}Master data</Item>
+          {user!.role === 'admin' && <><Item to="/users">{icon('M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7M21 19v-1a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8')}Users</Item></>}
         </>}
       </aside>
       <main className="main" id="view">

@@ -35,6 +35,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     o.KnownIPNetworks.Clear(); o.KnownProxies.Clear(); // only reachable through the nginx container on the compose network
 });
+builder.Services.AddScoped<AppSettings>();
 builder.Services.AddHttpClient("sap", c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.Configure<SapOptions>(builder.Configuration.GetSection("Sap"));
 builder.Services.AddHostedService<SapBridgeWorker>();
@@ -48,6 +49,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDb>();
     await db.Database.MigrateAsync();
+    await ReferenceSeed.RunAsync(db); // starter master data, always
     if (app.Configuration.GetValue("Seed:SampleData", true)) await Seed.RunAsync(db);
     await UserSeed.RunAsync(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>(), app.Configuration, app.Logger);
 }
@@ -71,5 +73,6 @@ api.MapTransit();
 api.MapFinance();
 api.MapFleet();
 api.MapPortal();
+api.MapMaster();
 
 app.Run();

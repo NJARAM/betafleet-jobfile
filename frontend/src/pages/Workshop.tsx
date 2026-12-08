@@ -3,19 +3,13 @@ import { api, useAction, useApi } from '../api';
 import { ErrorLine, Loading, PageTop, Pill, Tabs, fmtDate, money, useToast } from '../ui';
 import type { Lookups } from '../types';
 
-const CHECKLIST: [string, string[]][] = [
-  ['Engine & fluids', ['Engine oil level', 'Coolant level', 'Fan belt condition']],
-  ['Brakes & air system', ['Air pressure build-up', 'Air leaks / hoses', 'Brake chambers & slack adjusters', 'Service brake test']],
-  ['Electrical & lights', ['Headlights', 'Indicators & hazards', 'Brake lights']],
-  ['Steering & suspension', ['Steering play', 'Shock absorbers']],
-  ['Tyres & wheels', ['Wheel nuts', 'Tyre condition & pressure']],
-  ['Cab & safety', ['Windscreen & wipers', 'Mirrors', 'Fire extinguisher', 'Seat belts']]
-];
+type Section = { id: number; name: string; items: { id: number; name: string }[] };
 type Ins = { id: string; vehicle: string; type: string; date: string; odometerKm: number; by: string; status: string; jobCardId?: string; defects: { item: string; note: string }[] };
-type Task = { id: number; name: string; category: string; mechanic: string; status: string; hours: number; partCode?: string };
+type Task = { id: number; name: string; category: string; mechanic: string; mechanicId?: number; status: string; hours: number; partCode?: string };
 type Card = { id: string; vehicle: string; source: string; openedOn: string; odometerKm: number; closed: boolean; tasks: Task[];
   requests: { id: string; taskId: number; partCode: string; qty: number; status: string; requestedBy: string; issueNo?: string }[]; labourCost: number; partsCost: number };
 type Part = { code: string; name: string; bin: string; stock: number; cost: number; reorder: number };
+type Mechanic = { id: number; name: string; speciality: string };
 
 export default function Workshop() {
   const [tab, setTab] = useState<'cards' | 'ins' | 'stores'>('cards');
@@ -33,7 +27,7 @@ export default function Workshop() {
 function Cards() {
   const q = useApi<Card[]>('/workshop/job-cards');
   const parts = useApi<Part[]>('/workshop/parts').data ?? [];
-  const mechs = useApi<string[]>('/workshop/mechanics').data ?? [];
+  const mechs = useApi<Mechanic[]>('/workshop/mechanics').data ?? [];
   const toast = useToast();
   const [sel, setSel] = useState<string | null>(null);
   const [req, setReq] = useState<{ taskId: number; part: string; qty: number } | null>(null);
@@ -53,7 +47,8 @@ function Cards() {
         <table><thead><tr><th>Task</th><th>Mechanic</th><th>Status</th><th className="r">Hours</th><th>Parts</th></tr></thead><tbody>
           {c.tasks.map(t => <tr key={t.id}>
             <td><b>{t.name}</b><div className="muted small">{t.category}</div></td>
-            <td>{c.closed ? t.mechanic : <select className="inp sm" value={t.mechanic} onChange={e => act.mutate({ path: `/job-cards/${c.id}/tasks/${t.id}`, method: 'PUT', body: { mechanic: e.target.value } })}>{[t.mechanic, ...mechs.filter(m => m !== t.mechanic)].map(m => <option key={m}>{m}</option>)}</select>}</td>
+            <td>{c.closed ? t.mechanic : <select className="inp sm" value={t.mechanicId ?? ''} onChange={e => act.mutate({ path: `/job-cards/${c.id}/tasks/${t.id}`, method: 'PUT', body: { mechanicId: +e.target.value } })}>
+              {!t.mechanicId && <option value="">Unassigned</option>}{mechs.map(m => <option key={m.id} value={m.id}>{m.name} · {m.speciality}</option>)}</select>}</td>
             <td>{c.closed ? <Pill s={t.status} /> : <select className="inp sm" value={t.status} onChange={e => act.mutate({ path: `/job-cards/${c.id}/tasks/${t.id}`, method: 'PUT', body: { status: e.target.value } })}>{['Not started', 'In progress', 'Awaiting parts', 'Done'].map(s => <option key={s}>{s}</option>)}</select>}</td>
             <td className="r">{c.closed ? t.hours : <input className="inp sm num" style={{ width: 70, textAlign: 'right' }} defaultValue={t.hours} onBlur={e => { const h = parseFloat(e.target.value) || 0; if (h !== t.hours) act.mutate({ path: `/job-cards/${c.id}/tasks/${t.id}`, method: 'PUT', body: { hours: h } }); }} />}</td>
             <td className="small">{c.requests.filter(r => r.taskId === t.id).map(r => <div key={r.id}>{r.qty} × {r.partCode} <Pill s={r.status} /></div>)}
@@ -73,15 +68,16 @@ function Cards() {
 
 function Inspections() {
   const q = useApi<Ins[]>('/workshop/inspections');
+  const checklist = useApi<Section[]>('/workshop/checklist');
   const lk = useApi<Lookups>('/lookups').data;
   const toast = useToast();
   const [veh, setVeh] = useState('');
   const [type, setType] = useState('Pre-trip');
   const [odo, setOdo] = useState('');
-  const [bad, setBad] = useState<Record<string, string>>({});
+  const [bad, setBad] = useState<Record<number, string>>({});
   const vehicles = lk?.vehicles.filter(v => !v.subcontracted) ?? [];
   const v = veh || vehicles[0]?.reg;
-  const save = useAction(() => api<Ins>('/workshop/inspections', { body: { vehicle: v, type, odometerKm: parseInt(odo.replace(/\D/g, '')) || 0, defects: Object.entries(bad).map(([item, note]) => ({ item, note, category: CHECKLIST.find(([, l]) => l.includes(item))![0] })) } }),
+  const save = useAction(() => api<{ id: string; status: string; jobCardId?: string }>('/workshop/inspections', { body: { vehicleReg: v, type, odometerKm: parseInt(odo.replace(/\D/g, '')) || 0, defects: Object.entries(bad).map(([id, note]) => ({ inspectionItemId: +id, note })) } }),
     r => { setBad({}); setOdo(''); toast(r.status === 'Passed' ? `${r.id} passed` : `${r.id} · job card ${r.jobCardId} opened`); });
   return <div className="grid2">
     <Loading q={q}>{rows => <table><thead><tr><th>Inspection</th><th>Vehicle</th><th>Date · by</th><th>Defects</th><th>Result</th></tr></thead><tbody>
@@ -96,12 +92,12 @@ function Inspections() {
         <label className="fl">Type<select className="inp" value={type} onChange={e => setType(e.target.value)}><option>Pre-trip</option><option>Post-trip</option></select></label>
         <label className="fl">Odometer (km)<input className="inp num" value={odo} onChange={e => setOdo(e.target.value)} /></label>
       </div>
-      <div className="muted small">Tick anything that fails. Each failed item becomes a job-card task.</div>
-      {CHECKLIST.map(([cat, items]) => <div key={cat}><div className="eyebrow">{cat}</div>
-        {items.map(it => <div key={it} className="chk">
-          <label className="row small" style={{ minWidth: 220 }}><input type="checkbox" checked={it in bad} onChange={e => { const n = { ...bad }; if (e.target.checked) n[it] = ''; else delete n[it]; setBad(n); }} />{it}</label>
-          {it in bad && <input className="inp sm" placeholder="What is wrong?" value={bad[it]} onChange={e => setBad({ ...bad, [it]: e.target.value })} />}
-        </div>)}</div>)}
+      <div className="muted small">Tick anything that fails. Each failed item becomes a job-card task. The checklist is set up under Master data → Inspection checklist items.</div>
+      <Loading q={checklist}>{sections => <>{sections.map(sec => <div key={sec.id}><div className="eyebrow">{sec.name}</div>
+        {sec.items.map(it => <div key={it.id} className="chk">
+          <label className="row small" style={{ minWidth: 220 }}><input type="checkbox" checked={it.id in bad} onChange={e => { const n = { ...bad }; if (e.target.checked) n[it.id] = ''; else delete n[it.id]; setBad(n); }} />{it.name}</label>
+          {it.id in bad && <input className="inp sm" placeholder="What is wrong?" value={bad[it.id]} onChange={e => setBad({ ...bad, [it.id]: e.target.value })} />}
+        </div>)}</div>)}</>}</Loading>
       <ErrorLine error={save.error} />
       <button className="btn pri" disabled={save.isPending || !odo} onClick={() => save.mutate()}>{Object.keys(bad).length ? `Submit · open job card (${Object.keys(bad).length} defects)` : 'Submit · passed'}</button>
     </section>

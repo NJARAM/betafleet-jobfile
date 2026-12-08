@@ -3,7 +3,6 @@ import { api, useAction, useApi } from '../api';
 import { ErrorLine, JobLink, Loading, Modal, PageTop, Pill, fmtDateTime, useToast } from '../ui';
 import type { Shipment } from '../types';
 
-const STOPS: [string, number][] = [['Dar es Salaam', 0], ['Morogoro', 10], ['Iringa', 26], ['Mbeya', 43], ['Tunduma / Nakonde', 48], ['Mpika', 70], ['Kapiri Mposhi', 90], ['Lusaka', 100]];
 type Alert = { id: number; severity: string; kind: string; text: string; shipmentOrderId: string; jobId: string; at: string };
 
 export default function Tracking() {
@@ -16,15 +15,20 @@ export default function Tracking() {
       <Loading q={so}>{rows => {
         const live = rows.filter(s => !s.deliveredAt);
         return <>
-          <section className="card stack">
-            <h2>Dar es Salaam → Lusaka corridor</h2>
-            <div style={{ position: 'relative', padding: '18px 8px 34px' }}>
-              <div className="track">
-                {live.filter(s => s.routeCode === 'DSM-LUN-TUN').map(s => <span key={s.id} title={`${s.truck} · ${s.place}`} style={{ left: `${s.progressPct}%`, color: s.status === 'Stopped' ? 'var(--bad)' : s.status === 'Speeding' ? 'var(--warn)' : 'var(--info)' }} />)}
+          {/* One corridor per route with trucks on it; stops come from Master data → Route stops. */}
+          {[...new Set(live.map(s => s.routeCode))].map(code => {
+            const trips = live.filter(s => s.routeCode === code);
+            const stops = trips[0].stops;
+            return <section key={code} className="card stack">
+              <h2>{stops.length ? `${stops[0].name} → ${stops[stops.length - 1].name}` : code} <span className="muted small mono">{code}</span></h2>
+              <div style={{ position: 'relative', padding: '18px 8px 34px' }}>
+                <div className="track">
+                  {trips.map(s => <span key={s.id} title={`${s.truck} · ${s.place}`} style={{ left: `${s.progressPct}%`, color: s.status === 'Stopped' ? 'var(--bad)' : s.status === 'Speeding' ? 'var(--warn)' : 'var(--info)' }} />)}
+                </div>
+                {stops.map(st => <span key={st.name} className="small muted" style={{ position: 'absolute', left: `calc(${st.pct}% + 8px)`, top: 36, transform: 'translateX(-50%)', whiteSpace: 'nowrap', fontSize: 10.5 }}>{st.name}</span>)}
               </div>
-              {STOPS.map(([n, p]) => <span key={n} className="small muted" style={{ position: 'absolute', left: `calc(${p}% + 8px)`, top: 36, transform: 'translateX(-50%)', whiteSpace: 'nowrap', fontSize: 10.5 }}>{n}</span>)}
-            </div>
-          </section>
+            </section>;
+          })}
           <section className="card tight">
             <div className="card-h"><h2>Shipment orders</h2><span className="muted small">{live.length} on the road</span></div>
             <div className="scroll"><table style={{ minWidth: 980 }}>

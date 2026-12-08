@@ -37,6 +37,48 @@ docker compose down -v; docker compose up -d --build
 - **Customer portal**: customer view of files, trips, documents and invoices; transport requests that ops review and turn into job files.
 - **Fleet**: vehicle and driver register, compliance expiries, workshop (inspection → job card → parts → close), tyre lifecycle, driver app.
 
+## Data model and master data
+
+The schema is normalized so the app can grow without code changes. 55 tables are split into master data (reference lists) and transactions, which point at master data by foreign key.
+
+**Master data:** set up under **Administration → Master data**. Every screen's dropdowns come from these tables.
+
+| Group | Tables |
+| --- | --- |
+| Organisation | Business units, System settings, Countries, Currencies, Locations (ports, ICDs, warehouses, empty depots, borders, cities) |
+| Parties | Customers, Suppliers & payees |
+| Clearing & documents | Customs entry types, Container types (ISO), Job document types |
+| Finance | Charge types (rate card), Expense types, Trip cost items |
+| Routes | Routes, Route cost lines, Route stops |
+| Fleet | Vehicle types, Vehicles, Trailers, Drivers, Compliance document types |
+| Workshop | Mechanics, Inspection sections, Inspection checklist items, Parts, Tyre sizes, Tyre positions |
+
+**Rules the schema enforces:**
+- **Foreign keys, not typed text:** every party, unit, vehicle, driver, place and type is stored as a foreign key. Renaming a supplier or a location updates it everywhere.
+- **One fact in one place:** a job's units are its legs, not a text column. An expense's unit comes from its expense type. A shipment order points at its filling master, not the reverse.
+- **Records in use can't be deleted:** master data that transactions reference is protected by restrict foreign keys. Untick **Active** instead, which hides the record from new work and keeps history intact. Only an aggregate's own child rows cascade (for example, job → legs and invoice → lines).
+- **Check constraints:**
+  - Each compliance document belongs to exactly one truck or driver.
+  - Each tyre is on at most one truck or trailer, and each wheel position holds at most one tyre.
+  - Stock can't go negative, and expense amounts must be positive.
+  - Progress values stay between 0 and 100.
+- **Snapshots on purpose:** a few fields keep text as it was at the time. Audit entries keep who did something; invoice lines keep what was billed; portal requests keep what the customer typed. These records shouldn't change if master data does later.
+- **Business rules in System settings:** VAT, the expense approval limit, the filling-master tolerance, container free days, minimum tyre tread, labour rate, retread cost and limits, and the GPS speed limit. Changing a value takes effect on the next request.
+
+**Starter data:**
+- **Every install:** on first start, `ReferenceSeed` creates what any install needs. That's business units, settings, currencies, countries and corridor locations, entry and container types, the rate card, expense types, trip cost items, vehicle and compliance types, the inspection checklist, and tyre sizes and positions. It only fills empty tables, so an administrator's changes are never overwritten.
+- **Demo installs:** the sample customers, fleet and jobs are added only when `SEED_SAMPLE_DATA=true`.
+
+**Who can edit what:**
+- **Admin:** everything.
+- **Finance:** customers, suppliers, currencies, the rate card, expense types and cost items.
+- **Ops manager:** customers, locations, routes, entry and container types, and fleet tables.
+- **Workshop:** mechanics, the checklist, parts and tyres.
+- **Storekeeper:** parts.
+- **Other staff:** read only.
+
+**Adding a master table:** add the entity and its configuration in `AppDb`, add one line to `MasterEndpoints.Defs`, and add a migration. The Master data screen builds the table, form, dropdowns and validation from the schema.
+
 ## Business rules enforced by the API
 
 - Filling-master lines more than 5% off the route standard need a reason before submission.

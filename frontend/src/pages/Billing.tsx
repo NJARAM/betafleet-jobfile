@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
+import type { Lookups } from '../types';
 import { ErrorLine, JobLink, Loading, Modal, PageTop, Pill, Seg, UNIT_SHORT, Unit, fmtDate, money, useToast } from '../ui';
 
 type Line = { id: number; jobId: string; unit: string; description: string; kind: string; amount: number; status: string; customerId: number; customer: string };
@@ -89,18 +90,23 @@ export default function Billing() {
 
 function AccessorialModal({ onClose }: { onClose: () => void }) {
   const jobs = useApi<{ id: string; customer: string; units: string[]; stage: string }[]>('/jobs').data?.filter(j => j.stage !== 'Closed') ?? [];
-  const [f, setF] = useState({ jobId: '', unit: 'T', description: '', amount: '', reason: '' });
+  const lk = useApi<Lookups>('/lookups').data;
+  const [f, setF] = useState({ jobId: '', chargeTypeId: 0, description: '', amount: '', reason: '' });
   const job = jobs.find(j => j.id === f.jobId) ?? jobs[0];
-  const save = useAction(() => api('/billing/accessorial', { body: { ...f, jobId: job?.id, amount: parseFloat(f.amount) || 0 } }), onClose);
+  // Charge types come from the rate card (Master data → Charge types), limited to the job's units.
+  const types = (lk?.chargeTypes ?? []).filter(c => job?.units.includes(c.unit) || c.unit === 'F');
+  const type = types.find(t => t.id === f.chargeTypeId) ?? types[0];
+  const save = useAction(() => api('/billing/accessorial', { body: { jobId: job?.id, chargeTypeId: type?.id, description: f.description || null, amount: parseFloat(f.amount) || 0, reason: f.reason } }), onClose);
   return (
     <Modal title="Accessorial charge" onClose={onClose}>
-      <label className="fl">Job file<select className="inp" value={job?.id ?? ''} onChange={e => setF({ ...f, jobId: e.target.value })}>{jobs.map(j => <option key={j.id} value={j.id}>{j.id} · {j.customer}</option>)}</select></label>
-      <label className="fl">Unit<select className="inp" value={f.unit} onChange={e => setF({ ...f, unit: e.target.value })}>{(job?.units ?? []).map(u => <option key={u} value={u}>{UNIT_SHORT[u]}</option>)}</select></label>
-      <label className="fl">Description<input className="inp" placeholder="Waiting time at Tunduma — 1 day" value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></label>
+      <label className="fl">Job file<select className="inp" value={job?.id ?? ''} onChange={e => setF({ ...f, jobId: e.target.value, chargeTypeId: 0 })}>{jobs.map(j => <option key={j.id} value={j.id}>{j.id} · {j.customer}</option>)}</select></label>
+      <label className="fl">Charge type<select className="inp" value={type?.id ?? ''} onChange={e => { const t = types.find(x => x.id === +e.target.value); setF({ ...f, chargeTypeId: +e.target.value, amount: t?.defaultRate ? String(t.defaultRate) : f.amount }); }}>
+        {types.map(t => <option key={t.id} value={t.id}>{t.name} · {UNIT_SHORT[t.unit] ?? t.unit}{t.isDisbursement ? ' · disbursement' : ''} ({t.basis})</option>)}</select></label>
+      <label className="fl">Description on invoice (optional)<input className="inp" placeholder={type?.name} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></label>
       <label className="fl">Amount (USD)<input className="inp num" inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
       <label className="fl">Reason (shown on the audit trail)<input className="inp" value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} /></label>
       <ErrorLine error={save.error} />
-      <div className="actions"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={save.isPending} onClick={() => save.mutate()}>Add charge</button></div>
+      <div className="actions"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={save.isPending || !type} onClick={() => save.mutate()}>Add charge</button></div>
     </Modal>
   );
 }

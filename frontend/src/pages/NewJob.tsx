@@ -15,11 +15,11 @@ function Wizard({ l }: { l: Lookups }) {
   const [f, setF] = useState({
     customerId: l.customers[0]?.id ?? 0, direction: 'Import', reference: '', cargo: '', cargoType: 'Containerised', quotation: '', eta: '',
     units: { C: true, W: false, D: false, T: true } as Record<string, boolean>,
-    entry: l.entryTypes[0], warehouse: l.warehouses[0], storageDays: 10, drops: 1, route: l.routes[0]?.name ?? '', trucks: 1
+    entryTypeCode: l.entryTypes[0]?.code ?? '', warehouseId: l.warehouses[0]?.id ?? 0, storageDays: 10, drops: 1, routeCode: l.routes[0]?.code ?? '', trucks: 1
   });
   const set = (k: string, v: unknown) => setF(x => ({ ...x, [k]: v }));
   const units = ORDER.filter(u => f.units[u]);
-  const create = useAction(() => api<{ id: string }>('/jobs', { body: { ...f, units, quotation: f.quotation || null, eta: f.eta || null } }),
+  const create = useAction(() => api<{ id: string }>('/jobs', { body: { ...f, units, quotation: f.quotation || null, eta: f.eta || null, warehouseId: f.warehouseId || null } }),
     r => { toast(`${r.id} opened · ${units.length} hand-over(s) sent`); nav(`/jobs/${r.id}`); });
 
   const box = (k: string, body: ReactNode) => (
@@ -29,6 +29,8 @@ function Wizard({ l }: { l: Lookups }) {
     </div>
   );
   const sel = (k: string, label: string, opts: string[]) => <label className="fl">{label}<select className="inp" value={String((f as Record<string, unknown>)[k])} onChange={e => set(k, e.target.value)}>{opts.map(o => <option key={o}>{o}</option>)}</select></label>;
+  // value/label dropdown fed from master data
+  const pick = (k: string, label: string, opts: { value: string | number; label: string }[]) => <label className="fl">{label}<select className="inp" value={String((f as Record<string, unknown>)[k])} onChange={e => set(k, typeof opts[0]?.value === 'number' ? +e.target.value : e.target.value)}>{opts.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>;
   const num = (k: string, label: string) => <label className="fl">{label}<input className="inp num" inputMode="numeric" value={String((f as Record<string, unknown>)[k])} onChange={e => set(k, Math.max(0, parseInt(e.target.value) || 0))} /></label>;
 
   return (
@@ -51,10 +53,10 @@ function Wizard({ l }: { l: Lookups }) {
           <section className="card stack">
             <div className="eyebrow">2 · Units involved</div>
             <div className="svcpick">
-              {box('C', sel('entry', 'Customs entry', l.entryTypes))}
-              {box('W', <>{sel('warehouse', 'Warehouse', l.warehouses)}{num('storageDays', 'Expected storage (days)')}</>)}
+              {box('C', pick('entryTypeCode', 'Customs entry', l.entryTypes.map(e => ({ value: e.code, label: e.name }))))}
+              {box('W', <>{pick('warehouseId', 'Warehouse', l.warehouses.map(w => ({ value: w.id, label: w.name })))}{num('storageDays', 'Expected storage (days)')}</>)}
               {box('D', num('drops', 'Delivery points'))}
-              {box('T', <>{sel('route', 'Route', l.routes.map(r => r.name))}{num('trucks', 'Trucks')}</>)}
+              {box('T', <>{pick('routeCode', 'Route', l.routes.map(r => ({ value: r.code, label: r.name })))}{num('trucks', 'Trucks')}</>)}
             </div>
           </section>
         </div>
@@ -64,7 +66,7 @@ function Wizard({ l }: { l: Lookups }) {
             <div className="fprev">{units.length ? units.map((k, i) => <span key={k} className="row" style={{ gap: 8 }}>{i > 0 && <span className="arr">→</span>}
               <div className="node" style={{ background: `var(--${k.toLowerCase()}-bg)`, color: `var(--${k.toLowerCase()})` }}>{UNIT_SHORT[k]}</div></span>) : <span className="muted">Tick at least one unit.</span>}</div>
             <div className="eyebrow">Created on save</div>
-            {units.map(k => <div key={k} className="row" style={{ flexWrap: 'nowrap' }}><Unit u={k} /><span className="small">Hand-over to {UNIT_NAMES[k]}{k === 'C' ? ` · ${f.entry} entry` : k === 'T' ? ` · ${f.trucks} truck(s)` : ''}</span></div>)}
+            {units.map(k => <div key={k} className="row" style={{ flexWrap: 'nowrap' }}><Unit u={k} /><span className="small">Hand-over to {UNIT_NAMES[k]}{k === 'C' ? ` · ${l.entryTypes.find(e => e.code === f.entryTypeCode)?.name ?? ''} entry` : k === 'T' ? ` · ${f.trucks} truck(s)` : ''}</span></div>)}
             <ErrorLine error={create.error} />
             <button className="btn pri" disabled={!units.length || create.isPending} onClick={() => create.mutate()}>Create job file</button>
           </section>

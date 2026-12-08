@@ -4,7 +4,7 @@ import { useSession } from '../session';
 import { ErrorLine, JobLink, Loading, Modal, PageTop, Pill, fmtDateTime, money, useToast } from '../ui';
 import type { Activity, FitCheck, JobRow, Lookups } from '../types';
 
-type Summary = { id: string; jobId: string; truckRequest: string; truck?: string; trailer?: string; driver?: string; routeCode: string; status: string; payRef?: string; shipmentOrderId?: string; standard: number; requested: number; variancePct: number };
+type Summary = { id: string; jobId: string; truckRequest: string; truck?: string; trailer?: string; driver?: string; driverId?: number; routeCode: string; status: string; payRef?: string; shipmentOrderId?: string; standard: number; requested: number; variancePct: number };
 type Line = { id: number; code: string; name: string; basis: string; qty: number; rate: number; unitLabel: string; standard: number; requested: number; reason: string; variancePct: number; over: boolean };
 type Detail = { summary: Summary; customer: string; payMethod: string; comment?: string; flow: string[]; tolerance: number; lines: Line[]; fitChecks: FitCheck[]; history: Activity[] };
 
@@ -43,12 +43,12 @@ function FmDetail({ id }: { id: string }) {
   useEffect(() => {
     if (!q.data) return;
     const s = q.data.summary;
-    setAsg({ truck: s.truck ?? '', trailer: s.trailer ?? '', driver: s.driver ?? '' });
+    setAsg({ truck: s.truck ?? '', trailer: s.trailer ?? '', driver: s.driverId ? String(s.driverId) : '' });
     setEdit(Object.fromEntries(q.data.lines.map(l => [l.id, { requested: l.requested, reason: l.reason }])));
   }, [q.data]);
 
   const act = useAction((v: { path: string; body?: unknown; msg: string }) => api(`/filling-masters/${id}${v.path}`, { method: v.path ? 'POST' : 'PUT', body: v.body ?? {} }).then(() => v.msg), m => toast(m));
-  const save = () => act.mutateAsync({ path: '', msg: 'Saved', body: { ...asg, lines: Object.entries(edit).map(([lid, e]) => ({ id: +lid, requested: e.requested, reason: e.reason })) } });
+  const save = () => act.mutateAsync({ path: '', msg: 'Saved', body: { truckReg: asg.truck, trailerReg: asg.trailer, driverId: asg.driver ? +asg.driver : null, clearDriver: !asg.driver, lines: Object.entries(edit).map(([lid, e]) => ({ id: +lid, requested: e.requested, reason: e.reason })) } });
 
   return (
     <Loading q={q}>{d => {
@@ -67,8 +67,9 @@ function FmDetail({ id }: { id: string }) {
             {(['truck', 'trailer', 'driver'] as const).map(k => <label key={k} className="fl" style={{ textTransform: 'capitalize' }}>{k}
               {editable && lk ? <select className="inp" value={asg[k]} onChange={e => setAsg({ ...asg, [k]: e.target.value })}>
                 <option value="">To assign</option>
-                {(k === 'truck' ? lk.vehicles.filter(v => v.type.startsWith('Horse')).map(v => v.reg) : k === 'trailer' ? lk.trailers : lk.drivers).map(o => <option key={o}>{o}</option>)}
-              </select> : <span className="inp" style={{ display: 'flex', alignItems: 'center' }}>{asg[k] || '—'}</span>}
+                {(k === 'truck' ? lk.vehicles.filter(v => v.category === 'Horse').map(v => ({ v: v.reg, l: v.reg + (v.subcontracted ? ' (subcontracted)' : '') }))
+                  : k === 'trailer' ? lk.trailers.map(t => ({ v: t, l: t })) : lk.drivers.map(d => ({ v: String(d.id), l: d.name }))).map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+              </select> : <span className="inp" style={{ display: 'flex', alignItems: 'center' }}>{(k === 'driver' ? s.driver : asg[k]) || '—'}</span>}
             </label>)}
           </div>
         </section>

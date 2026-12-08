@@ -2,6 +2,7 @@ using BetaFleet.Api.Data;
 using BetaFleet.Api.Domain;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace BetaFleet.Api.Infrastructure;
 
@@ -20,19 +21,19 @@ public static class Roles
 
 public static class Claims
 {
-    public const string Name = "name", Role = "role", UserId = "sub", CustomerId = "customer_id";
+    public const string Name = "name", Role = "role", UserId = "sub", CustomerId = "customer_id", DriverId = "driver_id";
 }
 
 /// Who is calling, taken from the signed JWT. Endpoints never trust anything the client says about identity.
-public record Actor(int UserId, string Name, string Role, int? CustomerId)
+public record Actor(int UserId, string Name, string Role, int? CustomerId, int? DriverId)
 {
     public static Actor From(HttpContext ctx)
     {
         var u = ctx.User;
         if (u.Identity?.IsAuthenticated != true) throw new DomainException("Sign in first.", StatusCodes.Status401Unauthorized);
-        var cid = u.FindFirst(Claims.CustomerId)?.Value;
+        int? Opt(string c) => u.FindFirst(c)?.Value is { } v ? int.Parse(v) : null;
         return new Actor(int.Parse(u.FindFirst(Claims.UserId)!.Value), u.FindFirst(Claims.Name)!.Value, u.FindFirst(Claims.Role)!.Value,
-            cid is null ? null : int.Parse(cid));
+            Opt(Claims.CustomerId), Opt(Claims.DriverId));
     }
 
     public void Require(params string[] roles)
@@ -59,7 +60,7 @@ public static class DbExtensions
         db.Activity.Where(a => a.Entity == entity && a.EntityId == id).OrderBy(a => a.At).ThenBy(a => a.Id).ToListAsync();
 
     public static void AddTimeline(this AppDb db, string jobId, string unit, string title, string detail = "", bool done = true) =>
-        db.Timeline.Add(new TimelineEvent { JobId = jobId, Unit = unit, Title = title, Detail = detail, Done = done, Date = Clock.Today });
+        db.Timeline.Add(new TimelineEvent { JobId = jobId, UnitCode = unit, Title = title, Detail = detail, Done = done, Date = Clock.Today });
 
     public static async Task<T> Get<T>(this DbSet<T> set, object id, string label) where T : class =>
         await set.FindAsync(id) ?? throw new DomainException($"{label} {id} not found.", StatusCodes.Status404NotFound);
@@ -79,6 +80,17 @@ public static class ErrorHandling
         {
             DomainException d => (d.Status, d.Message),
             DbUpdateConcurrencyException => (409, "Someone else changed this record. Reload and try again."),
+            DbUpdateException { InnerException: PostgresException pg } => pg.SqlState switch
+            {
+                PostgresErrorCodes.RestrictViolation => (409, "This record is in use elsewhere and cannot be deleted. Deactivate it instead."),
+                PostgresErrorCodes.ForeignKeyViolation => (409, pg.MessageText.Contains("still referenced")
+                    ? "This record is in use elsewhere and cannot be deleted. Deactivate it instead."
+                    : "A selected value does not exist. Pick it from the list."),
+                PostgresErrorCodes.UniqueViolation => (409, "A record with this code or name already exists."),
+                PostgresErrorCodes.CheckViolation => (400, $"A value is out of the allowed range ({pg.ConstraintName})."),
+                PostgresErrorCodes.NotNullViolation => (400, $"{pg.ColumnName} is required."),
+                _ => (500, "Unexpected database error.")
+            },
             _ => (500, "Unexpected server error.")
         };
         if (status == 500) app.Logger.LogError(ex, "Unhandled error");

@@ -42,17 +42,17 @@ export default function Containers() {
   );
 }
 
-function UpdateModal({ c, depots, onClose }: { c: ContainerRow; depots: string[]; onClose: () => void }) {
+function UpdateModal({ c, depots, onClose }: { c: ContainerRow; depots: { id: number; name: string }[]; onClose: () => void }) {
   const [status, setStatus] = useState(NEXT[0]);
-  const [depot, setDepot] = useState(depots[0]);
+  const [depot, setDepot] = useState(depots[0]?.id ?? 0);
   const [note, setNote] = useState('');
   const toast = useToast();
-  const save = useAction(() => api(`/containers/${c.id}`, { method: 'PUT', body: { status, depot: status === 'Empty returned' ? depot : null, note } }), () => { toast(`${c.number} · ${status}`); onClose(); });
+  const save = useAction(() => api(`/containers/${c.id}`, { method: 'PUT', body: { status, depotId: status === 'Empty returned' ? depot : null, note } }), () => { toast(`${c.number} · ${status}`); onClose(); });
   return (
     <Modal title={`Update ${c.number}`} onClose={onClose}>
       <div className="tl small">{c.events.map((e, i) => <div key={i}><b>{fmtDate(e.date)}</b> · {e.text}</div>)}</div>
       <label className="fl">New status<select className="inp" value={status} onChange={e => setStatus(e.target.value)}>{NEXT.map(s => <option key={s}>{s}</option>)}</select></label>
-      {status === 'Empty returned' && <label className="fl">Empty depot<select className="inp" value={depot} onChange={e => setDepot(e.target.value)}>{depots.map(s => <option key={s}>{s}</option>)}</select></label>}
+      {status === 'Empty returned' && <label className="fl">Empty depot<select className="inp" value={depot} onChange={e => setDepot(+e.target.value)}>{depots.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
       <label className="fl">Note (EIR, truck, ICD …)<input className="inp" value={note} onChange={e => setNote(e.target.value)} /></label>
       <ErrorLine error={save.error} />
       <div className="actions"><button className="btn" onClick={onClose}>Cancel</button><button className="btn pri" disabled={save.isPending} onClick={() => save.mutate()}>Save</button></div>
@@ -62,15 +62,15 @@ function UpdateModal({ c, depots, onClose }: { c: ContainerRow; depots: string[]
 
 function AddModal({ lk, onClose }: { lk: Lookups; onClose: () => void }) {
   const clr = useApi<{ id: string; jobId: string; customer: string }[]>('/clearing').data ?? [];
-  const [f, setF] = useState({ clearingId: '', number: '', size: lk.containerSizes[1], dischargedOn: new Date().toISOString().slice(0, 10) });
+  const [f, setF] = useState({ clearingId: '', number: '', containerTypeCode: lk.containerTypes.find(t => t.name.startsWith('40'))?.code ?? lk.containerTypes[0]?.code ?? '', dischargedOn: new Date().toISOString().slice(0, 10) });
   const entry = clr.find(c => c.id === f.clearingId) ?? clr[0];
-  const save = useAction(() => api('/containers', { body: { ...f, clearingId: entry?.id, jobId: entry?.jobId } }), onClose);
+  const save = useAction(() => api('/containers', { body: { ...f, clearingId: entry?.id } }), onClose);
   return (
     <Modal title="Add container" onClose={onClose}>
       <label className="fl">Clearing entry<select className="inp" value={entry?.id ?? ''} onChange={e => setF({ ...f, clearingId: e.target.value })}>{clr.map(c => <option key={c.id} value={c.id}>{c.id} · {c.jobId} · {c.customer}</option>)}</select></label>
       <label className="fl">Container number (ISO 6346)<input className="inp mono" placeholder="MSKU7741310" value={f.number} onChange={e => setF({ ...f, number: e.target.value.toUpperCase() })} /></label>
       <div className="fgrid">
-        <label className="fl">Size<select className="inp" value={f.size} onChange={e => setF({ ...f, size: e.target.value })}>{lk.containerSizes.map(s => <option key={s}>{s}</option>)}</select></label>
+        <label className="fl">Container type<select className="inp" value={f.containerTypeCode} onChange={e => setF({ ...f, containerTypeCode: e.target.value })}>{lk.containerTypes.map(t => <option key={t.code} value={t.code}>{t.name} ({t.code})</option>)}</select></label>
         <label className="fl">Discharged<input className="inp" type="date" value={f.dischargedOn} onChange={e => setF({ ...f, dischargedOn: e.target.value })} /></label>
       </div>
       <ErrorLine error={save.error} />

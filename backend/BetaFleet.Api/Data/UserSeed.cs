@@ -35,9 +35,11 @@ public static class UserSeed
                 ("kmc.portal", "KMC Logistics Desk", Roles.Customer, kmc?.Id),
                 ("everdigitio.portal", "Everdigitio Imports", Roles.Customer, evd?.Id)
             ];
-            foreach (var a in accounts.Where(a => a.Role != Roles.Customer || a.Cust is not null))
+            var drivers = await db.Drivers.ToDictionaryAsync(d => d.Name, d => d.Id);
+            foreach (var a in accounts.Where(a => (a.Role != Roles.Customer || a.Cust is not null) && (a.Role != Roles.Driver || drivers.ContainsKey(a.Name))))
             {
-                var u = new User { Username = a.User, DisplayName = a.Name, Role = a.Role, CustomerId = a.Cust, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow };
+                // Driver accounts are linked to their driver record; customer accounts to their company.
+                var u = new User { Username = a.User, DisplayName = a.Name, Role = a.Role, CustomerId = a.Cust, DriverId = a.Role == Roles.Driver ? drivers[a.Name] : null, PasswordHash = "", CreatedAt = DateTimeOffset.UtcNow };
                 u.PasswordHash = hasher.HashPassword(u, demo);
                 db.Users.Add(u);
             }

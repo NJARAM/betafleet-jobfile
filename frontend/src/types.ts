@@ -13,6 +13,7 @@ export type Expense = {
 export type Shipment = {
   id: string; jobId: string; fillingMasterId?: string; truck: string; driver: string; routeCode: string; progressPct: number; place: string;
   speedKmh: number; eta: string; status: string; gpsKm: number; standardKm: number; deliveredAt?: string; podSignedBy?: string;
+  driverId: number; stops: Stop[];
 };
 export type ContainerRow = {
   id: number; jobId: string; clearingId: string; number: string; size: string; status: string; dischargedOn: string; returnedOn?: string; depot?: string;
@@ -20,9 +21,17 @@ export type ContainerRow = {
 };
 export type Activity = { id: number; at: string; actor: string; text: string };
 export type FitCheck = { key: string; label: string; ok: boolean; detail: string };
+type Opt = { id: number; name: string };
+/** Every dropdown in the app, served from active master data. */
 export type Lookups = {
-  units: Record<string, string>; customers: { id: number; name: string }[]; routes: { code: string; name: string }[];
-  vehicles: { reg: string; type: string; status: string; subcontracted: boolean }[]; drivers: string[]; trailers: string[];
-  warehouses: string[]; entryTypes: string[]; depots: string[]; containerSizes: string[]; expenseTypes: Record<string, string[]>;
+  units: { code: string; name: string; shortName: string; color: string; isOperational: boolean; stageName?: string }[];
+  customers: Opt[]; suppliers: (Opt & { category: string })[]; currencies: { code: string; name: string }[];
+  routes: { code: string; name: string }[];
+  vehicles: { reg: string; type: string; category: string; status: string; subcontracted: boolean; defaultDriverId?: number; defaultTrailerReg?: string }[];
+  drivers: Opt[]; trailers: string[]; warehouses: Opt[]; depots: Opt[];
+  entryTypes: { code: string; name: string }[]; containerTypes: { code: string; name: string }[];
+  expenseTypes: (Opt & { unit: string; defaultRechargeable: boolean })[];
+  chargeTypes: (Opt & { code: string; unit: string; isDisbursement: boolean; defaultRate: number; basis: string })[];
   clearingStages: string[]; requestSteps: string[];
 };
+export type Stop = { name: string; pct: number };

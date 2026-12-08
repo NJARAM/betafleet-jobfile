@@ -1,27 +1,14 @@
 namespace BetaFleet.Api.Domain;
 
-/// Business units. A job file uses one or more of them; B (billing) and F (file/finance) only appear on hand-overs and timeline events.
+// Transactional records. Every reference to a party, unit, vehicle, type or place is a foreign key to master data.
+// Free text is kept only where it is a point-in-time snapshot by design: audit actor names, invoice line descriptions,
+// and what a customer typed on a portal request.
+
+/// Unit codes the code relies on. Names, colours and stage labels live in the BusinessUnits table.
 public static class Units
 {
     public const string Clearing = "C", Warehousing = "W", Distribution = "D", Transit = "T", Billing = "B", File = "F";
     public static readonly string[] Ordered = [Clearing, Warehousing, Distribution, Transit];
-    public static readonly Dictionary<string, string> Names = new()
-    {
-        [Clearing] = "Clearing & Forwarding", [Warehousing] = "Warehousing", [Distribution] = "Distribution & Courier",
-        [Transit] = "Transit Transport", [Billing] = "Billing", [File] = "Job file"
-    };
-    public static readonly Dictionary<string, string> Stage = new()
-    {
-        [Clearing] = "Customs", [Warehousing] = "Warehouse", [Distribution] = "Distribution", [Transit] = "In transit"
-    };
-}
-
-public class Customer
-{
-    public int Id { get; set; }
-    public required string Name { get; set; }
-    public decimal CreditLimit { get; set; }
-    public decimal OpenBalance { get; set; }
 }
 
 public class Job
@@ -31,14 +18,16 @@ public class Job
     public Customer Customer { get; set; } = null!;
     public required string Reference { get; set; }   // BL / AWB / UCR
     public required string Cargo { get; set; }
+    [Options("Containerised", "Loose cargo")]
     public string CargoType { get; set; } = "Containerised";
+    [Options("Import", "Export", "Transit", "Local")]
     public string Direction { get; set; } = "Import";
-    public required string Units { get; set; }       // e.g. "CWDT"
+    /// Cached from the legs by JobRules.Recompute so lists can filter and sort without joining every leg.
     public string Stage { get; set; } = "Opened";
     public int ProgressPct { get; set; }
-    public required string Owner { get; set; }
+    public required string OwnerName { get; set; }   // snapshot of who opened / owns the file
     public DateOnly OpenedOn { get; set; }
-    public string Eta { get; set; } = "";
+    public DateOnly? EtaDate { get; set; }
     public string Alert { get; set; } = "";
     public string? Quotation { get; set; }
     public List<JobLeg> Legs { get; set; } = [];
@@ -47,16 +36,20 @@ public class Job
     public List<Charge> Charges { get; set; } = [];
 }
 
+/// The job ↔ business-unit link: one row per unit the file uses.
 public class JobLeg
 {
     public int Id { get; set; }
     public required string JobId { get; set; }
-    public required string Unit { get; set; }
+    public required string UnitCode { get; set; }
+    public BusinessUnit? Unit { get; set; }
     public required string Number { get; set; }
     public string Status { get; set; } = "Not started";
     public int ProgressPct { get; set; }
-    public string Owner { get; set; } = "";
+    public string OwnerName { get; set; } = "";
     public string Summary { get; set; } = "";
+    public int? LocationId { get; set; }            // warehouse for a W leg
+    public Location? Location { get; set; }
 }
 
 public class TimelineEvent
@@ -64,7 +57,7 @@ public class TimelineEvent
     public int Id { get; set; }
     public required string JobId { get; set; }
     public DateOnly Date { get; set; }
-    public required string Unit { get; set; }
+    public required string UnitCode { get; set; }
     public required string Title { get; set; }
     public string Detail { get; set; } = "";
     public bool Done { get; set; } = true;
@@ -74,10 +67,11 @@ public class JobDocument
 {
     public int Id { get; set; }
     public required string JobId { get; set; }
-    public required string Unit { get; set; }
-    public required string Name { get; set; }
+    public int DocumentTypeId { get; set; }
+    public JobDocumentType DocumentType { get; set; } = null!;
     public string Reference { get; set; } = "";
-    public string Status { get; set; } = "Pending";  // Received, Released, Generated, Signed, Missing, Pending
+    [Options("Received", "Released", "Generated", "Signed", "Missing", "Pending")]
+    public string Status { get; set; } = "Pending";
 }
 
 public enum ChargeKind { Revenue, Disbursement }
@@ -86,24 +80,27 @@ public class Charge
 {
     public int Id { get; set; }
     public required string JobId { get; set; }
-    public required string Unit { get; set; }
+    public required string UnitCode { get; set; }
+    public int? ChargeTypeId { get; set; }
+    public ChargeType? ChargeType { get; set; }
     public required string Description { get; set; }
     public ChargeKind Kind { get; set; }
     public decimal Revenue { get; set; }
     public decimal Cost { get; set; }
-    public string Status { get; set; } = "Ready"; // Ready, Accruing, Awaiting POD, Billed
+    public string CurrencyCode { get; set; } = "USD";
+    public string Status { get; set; } = "Ready"; // Ready, Accruing, Awaiting POD, Billed, Not billable
     public string? InvoiceNo { get; set; }
 }
 
 public class Handoff
 {
     public int Id { get; set; }
-    public required string Unit { get; set; }      // receiving unit (C/W/D/T/B)
+    public required string UnitCode { get; set; }      // receiving unit (C/W/D/T/B)
+    public required string FromUnitCode { get; set; }
     public required string JobId { get; set; }
-    public required string FromUnit { get; set; }
     public required string Title { get; set; }
     public string Note { get; set; } = "";
-    public string State { get; set; } = "Waiting"; // Waiting, Accepted, Done
+    public string State { get; set; } = "Waiting";     // Waiting, Accepted, Done
     public string? AcceptedBy { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? AcceptedAt { get; set; }
@@ -113,28 +110,30 @@ public class ClearingEntry
 {
     public static readonly string[] Stages = ["Documents received", "Lodged", "Assessed", "Duty paid", "Released", "Gated out"];
     public const int ReleasedStage = 4;
-    public required string Id { get; set; }        // CLR-2026-0912
+    public required string Id { get; set; }            // CLR-2026-0912 (same number as the job's C leg)
     public required string JobId { get; set; }
-    public string EntryNo { get; set; } = "Not yet lodged";
-    public required string EntryType { get; set; } // Transit (T1), Home consumption, Export, Warehousing (bonded)
-    public required string Containers { get; set; }
+    public string? EntryNo { get; set; }               // TANSAD number once lodged
+    public required string EntryTypeCode { get; set; }
+    public EntryType? EntryType { get; set; }
+    public required string Containers { get; set; }   // summary as declared, e.g. "3 × 40′"
     public int Stage { get; set; }
-    public required string NextUnit { get; set; }  // W, T, D or X (customer collects)
+    public string? NextUnitCode { get; set; }          // null = customer collects at port
     public bool HandedOver { get; set; }
 }
 
 public class Container
 {
-    public const int FreeDays = 14;
     public int Id { get; set; }
     public required string JobId { get; set; }
     public required string ClearingId { get; set; }
-    public required string Number { get; set; }    // ISO 6346, e.g. MSKU7741310
-    public required string Size { get; set; }
+    public required string Number { get; set; }       // ISO 6346, e.g. MSKU7741310
+    public required string ContainerTypeCode { get; set; }
+    public ContainerType? ContainerType { get; set; }
     public required string Status { get; set; }
     public DateOnly DischargedOn { get; set; }
     public DateOnly? ReturnedOn { get; set; }
-    public string? Depot { get; set; }
+    public int? DepotId { get; set; }
+    public Location? Depot { get; set; }
     public List<ContainerEvent> Events { get; set; } = [];
 }
 
@@ -146,53 +145,6 @@ public class ContainerEvent
     public required string Text { get; set; }
 }
 
-public class Route
-{
-    public required string Code { get; set; }
-    public required string Name { get; set; }
-    public required string Via { get; set; }
-    public int OutKm { get; set; }
-    public int ReturnKm { get; set; }
-    public int Days { get; set; }
-    public required string Type { get; set; }
-    public required string VehicleClass { get; set; }
-    public decimal Toll { get; set; }
-    public int Borders { get; set; }
-    public bool Escort { get; set; }
-    public DateOnly EffectiveFrom { get; set; }
-    public DateOnly ReviewOn { get; set; }
-    public int Version { get; set; }
-}
-
-public class Vehicle
-{
-    public required string Reg { get; set; }       // T 928 E2E
-    public required string FleetNo { get; set; }
-    public required string Type { get; set; }
-    public string Status { get; set; } = "Available"; // Available, On trip, In workshop, Assigned
-    public string? Driver { get; set; }
-    public string? Trailer { get; set; }
-    public int? OdometerKm { get; set; }
-    public int? NextServiceKm { get; set; }
-    public bool Subcontracted { get; set; }
-}
-
-public class Driver
-{
-    public required string Name { get; set; }
-    public string Note { get; set; } = "";
-}
-
-public class ComplianceDoc
-{
-    public int Id { get; set; }
-    public required string SubjectType { get; set; } // Vehicle | Driver
-    public required string SubjectId { get; set; }
-    public required string DocType { get; set; }
-    public DateOnly? ExpiresOn { get; set; }         // null = not applicable
-    public string Reference { get; set; } = "";
-}
-
 public static class FmStatus
 {
     public const string Draft = "Draft", Pending = "Pending approval", Approved = "Approved", Rejected = "Rejected",
@@ -200,22 +152,24 @@ public static class FmStatus
     public static readonly string[] Flow = [Draft, Pending, Approved, Disbursed, Converted];
 }
 
-/// Filling master: the per-truck trip budget built from the route's standard cost lines.
+/// Filling master: the per-truck trip budget copied from the route's standard cost lines.
 public class FillingMaster
 {
-    public const decimal TolerancePct = 5;
-    public required string Id { get; set; }        // FM-2026-0311
+    public required string Id { get; set; }            // FM-2026-0311
     public required string JobId { get; set; }
     public required string TruckRequest { get; set; }
-    public string? Truck { get; set; }
-    public string? Trailer { get; set; }
-    public string? Driver { get; set; }
+    public string? TruckReg { get; set; }
+    public Vehicle? Truck { get; set; }
+    public string? TrailerReg { get; set; }
+    public Trailer? Trailer { get; set; }
+    public int? DriverId { get; set; }
+    public Driver? Driver { get; set; }
     public required string RouteCode { get; set; }
+    public Route? Route { get; set; }
     public string Status { get; set; } = FmStatus.Draft;
     public string PayMethod { get; set; } = "Fuel card + EFT to driver";
     public string? PayRef { get; set; }
     public string? Comment { get; set; }
-    public string? ShipmentOrderId { get; set; }
     public List<FmLine> Lines { get; set; } = [];
 }
 
@@ -223,32 +177,33 @@ public class FmLine
 {
     public int Id { get; set; }
     public required string FillingMasterId { get; set; }
-    public required string Code { get; set; }
-    public required string Name { get; set; }
-    public required string Basis { get; set; }
+    public required string CostItemCode { get; set; }
+    public CostItem? CostItem { get; set; }
     public decimal Qty { get; set; }
     public decimal Rate { get; set; }
-    public string UnitLabel { get; set; } = "";
-    public decimal Standard { get; set; }
+    public decimal Standard { get; set; }              // qty × rate when created, kept so later rate changes don't rewrite history
     public decimal Requested { get; set; }
     public string Reason { get; set; } = "";
 }
 
 public class ShipmentOrder
 {
-    public required string Id { get; set; }        // SO-E2E-0008
+    public required string Id { get; set; }            // SO-E2E-0008
     public required string JobId { get; set; }
     public string? FillingMasterId { get; set; }
-    public required string Truck { get; set; }
-    public required string Driver { get; set; }
+    public FillingMaster? FillingMaster { get; set; }
+    public required string TruckReg { get; set; }
+    public Vehicle? Truck { get; set; }
+    public int DriverId { get; set; }
+    public Driver? Driver { get; set; }
     public required string RouteCode { get; set; }
+    public Route? Route { get; set; }
     public int ProgressPct { get; set; }
-    public string Place { get; set; } = "Dar es Salaam";
+    public string Place { get; set; } = "";
     public int SpeedKmh { get; set; }
     public string Eta { get; set; } = "";
-    public string Status { get; set; } = "Loading"; // Loading, On route, Stopped, Speeding, Delivered
+    public string Status { get; set; } = "Loading";    // Loading, On route, Stopped, Speeding, Delivered
     public int GpsKm { get; set; }
-    public int StandardKm { get; set; }
     public DateTimeOffset? DeliveredAt { get; set; }
     public string? PodSignedBy { get; set; }
 }
@@ -256,11 +211,11 @@ public class ShipmentOrder
 public class TrackingAlert
 {
     public int Id { get; set; }
-    public required string Severity { get; set; }  // bad, warn, info
+    public required string Severity { get; set; }      // bad, warn, info
     public required string Kind { get; set; }
     public required string Text { get; set; }
     public required string ShipmentOrderId { get; set; }
-    public required string JobId { get; set; }
+    public ShipmentOrder? ShipmentOrder { get; set; }
     public DateTimeOffset At { get; set; }
 }
 
@@ -270,16 +225,17 @@ public static class ExpStatus
         Rejected = "Rejected", Paid = "Paid";
 }
 
+/// The unit is not stored: it comes from the expense type.
 public class Expense
 {
-    public const decimal FinanceLimit = 1000;
-    public required string Id { get; set; }        // EXP-2026-0309
+    public required string Id { get; set; }            // EXP-2026-0309
     public required string JobId { get; set; }
-    public required string Unit { get; set; }
-    public required string Type { get; set; }
-    public required string Payee { get; set; }
+    public int ExpenseTypeId { get; set; }
+    public ExpenseType ExpenseType { get; set; } = null!;
+    public int SupplierId { get; set; }
+    public Supplier Supplier { get; set; } = null!;
     public decimal Amount { get; set; }
-    public string Currency { get; set; } = "USD";
+    public string CurrencyCode { get; set; } = "USD";
     public string Reference { get; set; } = "";
     public bool Rechargeable { get; set; }
     public string Notes { get; set; } = "";
@@ -291,24 +247,26 @@ public class Expense
 
 public class Invoice
 {
-    public const decimal VatRate = 0.18m;
     public required string No { get; set; }
     public DateOnly Date { get; set; }
     public int CustomerId { get; set; }
     public Customer Customer { get; set; } = null!;
-    public required string Sbu { get; set; }      // C/W/D/T or ALL (consolidated)
-    public string Status { get; set; } = "Open";  // Open, Paid
-    public string SapStatus { get; set; } = "Queued"; // Queued, Posted, Failed
+    public string? SbuCode { get; set; }               // null = consolidated across units
+    public string CurrencyCode { get; set; } = "USD";
+    public decimal VatRatePct { get; set; }            // rate in force when raised
+    public string Status { get; set; } = "Open";       // Open, Paid
+    public string SapStatus { get; set; } = "Queued";  // Queued, Posted, Failed
     public string? SapDocNo { get; set; }
     public List<InvoiceLine> Lines { get; set; } = [];
 }
 
+/// Invoices are legal documents: each line keeps the description and amount as billed.
 public class InvoiceLine
 {
     public int Id { get; set; }
     public required string InvoiceNo { get; set; }
     public int? ChargeId { get; set; }
-    public required string Unit { get; set; }
+    public required string UnitCode { get; set; }
     public required string JobId { get; set; }
     public required string Description { get; set; }
     public decimal Amount { get; set; }
@@ -318,13 +276,14 @@ public class InvoiceLine
 public class Inspection
 {
     public required string Id { get; set; }
-    public required string Vehicle { get; set; }
-    public required string Type { get; set; }      // Pre-trip, Post-trip
+    public required string VehicleReg { get; set; }
+    public Vehicle? Vehicle { get; set; }
+    [Options("Pre-trip", "Post-trip")]
+    public required string Type { get; set; }
     public DateOnly Date { get; set; }
     public int OdometerKm { get; set; }
-    public required string By { get; set; }
-    public string Status { get; set; } = "Draft";  // Draft, Passed, Job card opened
-    public string? JobCardId { get; set; }
+    public required string InspectedBy { get; set; }
+    public string Status { get; set; } = "Draft";      // Draft, Passed, Job card opened
     public List<InspectionDefect> Defects { get; set; } = [];
 }
 
@@ -332,17 +291,18 @@ public class InspectionDefect
 {
     public int Id { get; set; }
     public required string InspectionId { get; set; }
-    public required string Item { get; set; }
-    public required string Category { get; set; }
+    public int InspectionItemId { get; set; }
+    public InspectionItem? InspectionItem { get; set; }
     public string Note { get; set; } = "";
 }
 
 public class JobCard
 {
-    public const decimal LabourRate = 15;
     public required string Id { get; set; }
-    public required string Vehicle { get; set; }
-    public required string Source { get; set; }
+    public required string VehicleReg { get; set; }
+    public Vehicle? Vehicle { get; set; }
+    public string? InspectionId { get; set; }          // null when opened from the service schedule
+    public string Source { get; set; } = "";
     public DateOnly OpenedOn { get; set; }
     public int OdometerKm { get; set; }
     public bool Closed { get; set; }
@@ -355,48 +315,59 @@ public class JobCardTask
     public int Id { get; set; }
     public required string JobCardId { get; set; }
     public required string Name { get; set; }
-    public required string Category { get; set; }
-    public string Mechanic { get; set; } = "";
+    public int CategoryId { get; set; }
+    public InspectionCategory? Category { get; set; }
+    public int? MechanicId { get; set; }
+    public Mechanic? Mechanic { get; set; }
     public string Status { get; set; } = "Not started"; // Not started, In progress, Awaiting parts, Done
     public decimal Hours { get; set; }
     public string? PartCode { get; set; }
-}
-
-public class Part
-{
-    public required string Code { get; set; }
-    public required string Name { get; set; }
-    public required string Bin { get; set; }
-    public int Stock { get; set; }
-    public decimal Cost { get; set; }
-    public int Reorder { get; set; }
+    public Part? Part { get; set; }
+    public List<SparePartRequest> PartRequests { get; set; } = [];
 }
 
 public class SparePartRequest
 {
     public required string Id { get; set; }
-    public required string JobCardId { get; set; }
     public int TaskId { get; set; }
+    public JobCardTask? Task { get; set; }
     public required string PartCode { get; set; }
+    public Part? Part { get; set; }
     public int Qty { get; set; }
-    public string Status { get; set; } = "Pending"; // Pending, Issued, Rejected
+    public string Status { get; set; } = "Pending";    // Pending, Issued, Rejected
     public required string RequestedBy { get; set; }
     public string? IssueNo { get; set; }
 }
 
 public class Tyre
 {
-    public const decimal TreadMinMm = 4;
     public required string Serial { get; set; }
-    public required string Size { get; set; }
-    public required string Type { get; set; }
-    public required string Status { get; set; }     // Fitted, In store · new, In store · retreaded, Awaiting retread, At retreader, Scrapped
-    public string? Vehicle { get; set; }
-    public string? Position { get; set; }
+    public required string TyreSizeCode { get; set; }
+    public TyreSize? TyreSize { get; set; }
+    public required string Status { get; set; }        // Fitted, In store · new, In store · retreaded, In store · used, Awaiting retread, At retreader, Scrapped
+    public string? VehicleReg { get; set; }            // fitted to a truck …
+    public Vehicle? Vehicle { get; set; }
+    public string? TrailerReg { get; set; }            // … or to a trailer
+    public Trailer? Trailer { get; set; }
+    public string? PositionCode { get; set; }
+    public TyrePosition? Position { get; set; }
     public decimal TreadMm { get; set; }
     public int Km { get; set; }
     public decimal Cost { get; set; }
     public int Retreads { get; set; }
+}
+
+public class ComplianceDoc
+{
+    public int Id { get; set; }
+    public int DocTypeId { get; set; }
+    public ComplianceDocType DocType { get; set; } = null!;
+    public string? VehicleReg { get; set; }            // exactly one of VehicleReg / DriverId is set (check constraint)
+    public Vehicle? Vehicle { get; set; }
+    public int? DriverId { get; set; }
+    public Driver? Driver { get; set; }
+    public DateOnly ExpiresOn { get; set; }
+    public string Reference { get; set; } = "";
 }
 
 public class TransportRequest
@@ -405,11 +376,11 @@ public class TransportRequest
     public required string Id { get; set; }
     public int CustomerId { get; set; }
     public Customer Customer { get; set; } = null!;
-    public required string Services { get; set; }
+    public List<TransportRequestUnit> Units { get; set; } = [];
     public required string Cargo { get; set; }
     public string Weight { get; set; } = "";
-    public required string From { get; set; }
-    public required string To { get; set; }
+    public required string FromText { get; set; }      // as the customer typed it
+    public required string ToText { get; set; }
     public DateOnly Date { get; set; }
     public string Reference { get; set; } = "";
     public string Notes { get; set; } = "";
@@ -417,7 +388,13 @@ public class TransportRequest
     public string? JobId { get; set; }
 }
 
-/// Audit trail shared by every module: who did what to which record.
+public class TransportRequestUnit
+{
+    public required string RequestId { get; set; }
+    public required string UnitCode { get; set; }
+}
+
+/// Audit trail shared by every module: who did what to which record (a snapshot, never rewritten).
 public class ActivityLog
 {
     public long Id { get; set; }

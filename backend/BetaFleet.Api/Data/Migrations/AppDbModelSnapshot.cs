@@ -16,7 +16,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261125081932_Auth";
+    public override string LastMigrationId => "20261208111016_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -65,6 +65,49 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.ToTable("Activity");
             });
 
+        modelBuilder.Entity("BetaFleet.Api.Domain.BusinessUnit", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Color")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("IsOperational")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("LegPrefix")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("ShortName")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.Property<string>("StageName")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("BusinessUnits");
+            });
+
         modelBuilder.Entity("BetaFleet.Api.Domain.Charge", b =>
             {
                 var id = b.Property<int>("Id")
@@ -73,9 +116,17 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<int?>("ChargeTypeId")
+                    .HasColumnType("integer");
+
                 b.Property<decimal>("Cost")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("CurrencyCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
 
                 b.Property<string>("Description")
                     .IsRequired()
@@ -105,16 +156,89 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("ChargeTypeId");
+
+                b.HasIndex("CurrencyCode");
+
+                b.HasIndex("InvoiceNo");
+
                 b.HasIndex("JobId");
 
+                b.HasIndex("UnitCode");
+
+                b.HasIndex("Status", "InvoiceNo");
+
                 b.ToTable("Charges");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ChargeType", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Basis")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("CurrencyCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<decimal>("DefaultRate")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("GlAccount")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("IsDisbursement")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("UnitCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("VatApplicable")
+                    .HasColumnType("boolean");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("CurrencyCode");
+
+                b.HasIndex("UnitCode");
+
+                b.ToTable("ChargeTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.ClearingEntry", b =>
@@ -129,11 +253,10 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(400)");
 
                 b.Property<string>("EntryNo")
-                    .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("EntryType")
+                b.Property<string>("EntryTypeCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -146,8 +269,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("NextUnit")
-                    .IsRequired()
+                b.Property<string>("NextUnitCode")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -156,9 +278,16 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("EntryTypeCode");
+
                 b.HasIndex("JobId");
 
-                b.ToTable("ClearingEntries");
+                b.HasIndex("NextUnitCode");
+
+                b.ToTable("ClearingEntries", t =>
+                    {
+                        t.HasCheckConstraint("CK_Clearing_Stage", "\"Stage\" BETWEEN 0 AND 5");
+                    });
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.ComplianceDoc", b =>
@@ -169,12 +298,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("DocType")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int>("DocTypeId")
+                    .HasColumnType("integer");
 
-                b.Property<DateOnly?>("ExpiresOn")
+                b.Property<int?>("DriverId")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly>("ExpiresOn")
                     .HasColumnType("date");
 
                 b.Property<string>("Reference")
@@ -182,22 +312,63 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("SubjectId")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("SubjectType")
-                    .IsRequired()
+                b.Property<string>("VehicleReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("SubjectType", "SubjectId", "DocType")
+                b.HasIndex("DriverId");
+
+                b.HasIndex("VehicleReg");
+
+                b.HasIndex("DocTypeId", "DriverId")
+                    .IsUnique()
+                    .HasFilter("\"DriverId\" IS NOT NULL");
+
+                b.HasIndex("DocTypeId", "VehicleReg")
+                    .IsUnique()
+                    .HasFilter("\"VehicleReg\" IS NOT NULL");
+
+                b.ToTable("ComplianceDocs", t =>
+                    {
+                        t.HasCheckConstraint("CK_Compliance_OneSubject", "(\"VehicleReg\" IS NULL) <> (\"DriverId\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ComplianceDocType", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("AppliesTo")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("CrossBorderOnly")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("ReminderDays")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AppliesTo", "Name")
                     .IsUnique();
 
-                b.ToTable("ComplianceDocs");
+                b.ToTable("ComplianceDocTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Container", b =>
@@ -213,9 +384,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Depot")
+                b.Property<string>("ContainerTypeCode")
+                    .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
+
+                b.Property<int?>("DepotId")
+                    .HasColumnType("integer");
 
                 b.Property<DateOnly>("DischargedOn")
                     .HasColumnType("date");
@@ -233,17 +408,18 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("ReturnedOn")
                     .HasColumnType("date");
 
-                b.Property<string>("Size")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("ClearingId");
+
+                b.HasIndex("ContainerTypeCode");
+
+                b.HasIndex("DepotId");
 
                 b.HasIndex("JobId");
 
@@ -279,6 +455,118 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.ToTable("ContainerEvents");
             });
 
+        modelBuilder.Entity("BetaFleet.Api.Domain.ContainerType", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("LengthFt")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Reefer")
+                    .HasColumnType("boolean");
+
+                b.Property<decimal>("Teu")
+                    .HasPrecision(4, 1)
+                    .HasColumnType("numeric(4,1)");
+
+                b.HasKey("Code");
+
+                b.ToTable("ContainerTypes");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.CostItem", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Basis")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<decimal>("DefaultRate")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.Property<string>("UnitLabel")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("CostItems");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Country", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(2)
+                    .HasColumnType("character varying(2)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("Countries");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Currency", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<decimal>("RateToBase")
+                    .HasPrecision(18, 6)
+                    .HasColumnType("numeric(18,6)");
+
+                b.Property<string>("Symbol")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("Currencies");
+            });
+
         modelBuilder.Entity("BetaFleet.Api.Domain.Customer", b =>
             {
                 var id = b.Property<int>("Id")
@@ -287,9 +575,36 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("CountryCode")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
                 b.Property<decimal>("CreditLimit")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("CurrencyCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -300,7 +615,32 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
 
+                b.Property<int>("PaymentTermsDays")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("TaxPin")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("VatNo")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
                 b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("CountryCode");
+
+                b.HasIndex("CurrencyCode");
 
                 b.HasIndex("Name")
                     .IsUnique();
@@ -310,18 +650,70 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Driver", b =>
             {
-                b.Property<string>("Name")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
 
-                b.Property<string>("Note")
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("EmployerSupplierId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("LicenceNo")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.HasKey("Name");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Notes")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EmployerSupplierId");
+
+                b.HasIndex("Name")
+                    .IsUnique();
 
                 b.ToTable("Drivers");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.EntryType", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("EntryTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Expense", b =>
@@ -334,7 +726,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
 
-                b.Property<string>("Currency")
+                b.Property<string>("CurrencyCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -342,17 +734,15 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("Date")
                     .HasColumnType("date");
 
+                b.Property<int>("ExpenseTypeId")
+                    .HasColumnType("integer");
+
                 b.Property<string>("JobId")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.Property<string>("Notes")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Payee")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -379,21 +769,62 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Type")
+                b.Property<int>("SupplierId")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CurrencyCode");
+
+                b.HasIndex("ExpenseTypeId");
+
+                b.HasIndex("JobId");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("SupplierId");
+
+                b.ToTable("Expenses", t =>
+                    {
+                        t.HasCheckConstraint("CK_Expense_Amount", "\"Amount\" > 0");
+                    });
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ExpenseType", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("DefaultRechargeable")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("GlAccount")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("JobId");
+                b.HasIndex("UnitCode", "Name")
+                    .IsUnique();
 
-                b.ToTable("Expenses");
+                b.ToTable("ExpenseTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.FillingMaster", b =>
@@ -406,9 +837,8 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Driver")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int?>("DriverId")
+                    .HasColumnType("integer");
 
                 b.Property<string>("JobId")
                     .IsRequired()
@@ -429,20 +859,16 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("ShipmentOrderId")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Trailer")
+                b.Property<string>("TrailerReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Truck")
+                b.Property<string>("TruckReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -453,9 +879,15 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("DriverId");
+
                 b.HasIndex("JobId");
 
                 b.HasIndex("RouteCode");
+
+                b.HasIndex("TrailerReg");
+
+                b.HasIndex("TruckReg");
 
                 b.ToTable("FillingMasters");
             });
@@ -468,12 +900,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("Basis")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Code")
+                b.Property<string>("CostItemCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -483,18 +910,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<decimal>("Qty")
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
 
                 b.Property<decimal>("Rate")
-                    .HasPrecision(18, 2)
-                    .HasColumnType("numeric(18,2)");
+                    .HasPrecision(18, 4)
+                    .HasColumnType("numeric(18,4)");
 
                 b.Property<string>("Reason")
                     .IsRequired()
@@ -509,14 +931,12 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
 
-                b.Property<string>("UnitLabel")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.HasKey("Id");
 
-                b.HasIndex("FillingMasterId");
+                b.HasIndex("CostItemCode");
+
+                b.HasIndex("FillingMasterId", "CostItemCode")
+                    .IsUnique();
 
                 b.ToTable("FmLines");
             });
@@ -539,7 +959,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<string>("FromUnit")
+                b.Property<string>("FromUnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -564,16 +984,18 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("FromUnitCode");
+
                 b.HasIndex("JobId");
 
-                b.HasIndex("Unit", "State");
+                b.HasIndex("UnitCode", "State");
 
                 b.ToTable("Handoffs");
             });
@@ -584,15 +1006,11 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("By")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<DateOnly>("Date")
                     .HasColumnType("date");
 
-                b.Property<string>("JobCardId")
+                b.Property<string>("InspectedBy")
+                    .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -609,14 +1027,48 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Vehicle")
+                b.Property<string>("VehicleReg")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("VehicleReg");
+
                 b.ToTable("Inspections");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.InspectionCategory", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("DefaultMechanicId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DefaultMechanicId");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("InspectionCategories");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.InspectionDefect", b =>
@@ -627,20 +1079,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("Category")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<string>("InspectionId")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Item")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int>("InspectionItemId")
+                    .HasColumnType("integer");
 
                 b.Property<string>("Note")
                     .IsRequired()
@@ -651,12 +1096,55 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasIndex("InspectionId");
 
+                b.HasIndex("InspectionItemId");
+
                 b.ToTable("InspectionDefects");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.InspectionItem", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("CategoryId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("DefaultPartCode")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DefaultPartCode");
+
+                b.HasIndex("CategoryId", "Name")
+                    .IsUnique();
+
+                b.ToTable("InspectionItems");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Invoice", b =>
             {
                 b.Property<string>("No")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("CurrencyCode")
+                    .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -675,8 +1163,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Sbu")
-                    .IsRequired()
+                b.Property<string>("SbuCode")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -685,9 +1172,17 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
+                b.Property<decimal>("VatRatePct")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
                 b.HasKey("No");
 
+                b.HasIndex("CurrencyCode");
+
                 b.HasIndex("CustomerId");
+
+                b.HasIndex("SbuCode");
 
                 b.ToTable("Invoices");
             });
@@ -725,14 +1220,20 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("ChargeId");
+
                 b.HasIndex("InvoiceNo");
+
+                b.HasIndex("JobId");
+
+                b.HasIndex("UnitCode");
 
                 b.ToTable("InvoiceLines");
             });
@@ -766,15 +1267,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Eta")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<DateOnly?>("EtaDate")
+                    .HasColumnType("date");
 
                 b.Property<DateOnly>("OpenedOn")
                     .HasColumnType("date");
 
-                b.Property<string>("Owner")
+                b.Property<string>("OwnerName")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -796,18 +1295,16 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Units")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.HasKey("Id");
 
                 b.HasIndex("CustomerId");
 
                 b.HasIndex("Stage");
 
-                b.ToTable("Jobs");
+                b.ToTable("Jobs", t =>
+                    {
+                        t.HasCheckConstraint("CK_Job_Progress", "\"ProgressPct\" BETWEEN 0 AND 100");
+                    });
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.JobCard", b =>
@@ -822,6 +1319,10 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("ClosedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<string>("InspectionId")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
                 b.Property<int>("OdometerKm")
                     .HasColumnType("integer");
 
@@ -833,12 +1334,16 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Vehicle")
+                b.Property<string>("VehicleReg")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("InspectionId");
+
+                b.HasIndex("VehicleReg", "Closed");
 
                 b.ToTable("JobCards");
             });
@@ -851,10 +1356,8 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("Category")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int>("CategoryId")
+                    .HasColumnType("integer");
 
                 b.Property<decimal>("Hours")
                     .HasPrecision(18, 2)
@@ -865,10 +1368,8 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Mechanic")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int?>("MechanicId")
+                    .HasColumnType("integer");
 
                 b.Property<string>("Name")
                     .IsRequired()
@@ -886,7 +1387,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CategoryId");
+
                 b.HasIndex("JobCardId");
+
+                b.HasIndex("MechanicId");
+
+                b.HasIndex("PartCode");
 
                 b.ToTable("JobCardTasks");
             });
@@ -899,12 +1406,10 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
 
-                b.Property<string>("JobId")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int>("DocumentTypeId")
+                    .HasColumnType("integer");
 
-                b.Property<string>("Name")
+                b.Property<string>("JobId")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -919,16 +1424,45 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.HasKey("Id");
+
+                b.HasIndex("DocumentTypeId");
+
+                b.HasIndex("JobId");
+
+                b.ToTable("JobDocuments");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.JobDocumentType", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("CustomerVisible")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("JobId");
+                b.HasIndex("UnitCode", "Name")
+                    .IsUnique();
 
-                b.ToTable("JobDocuments");
+                b.ToTable("JobDocumentTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.JobLeg", b =>
@@ -944,12 +1478,15 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
+                b.Property<int?>("LocationId")
+                    .HasColumnType("integer");
+
                 b.Property<string>("Number")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Owner")
+                b.Property<string>("OwnerName")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -967,17 +1504,99 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("JobId", "Unit")
+                b.HasIndex("LocationId");
+
+                b.HasIndex("Number")
+                    .IsUnique();
+
+                b.HasIndex("UnitCode");
+
+                b.HasIndex("JobId", "UnitCode")
                     .IsUnique();
 
                 b.ToTable("JobLegs");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Location", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("CountryCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("CountryCode");
+
+                b.ToTable("Locations");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Mechanic", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Speciality")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("Mechanics");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Part", b =>
@@ -985,6 +1604,9 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<string>("Code")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
 
                 b.Property<string>("Bin")
                     .IsRequired()
@@ -1006,9 +1628,22 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<int>("Stock")
                     .HasColumnType("integer");
 
+                b.Property<int?>("SupplierId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("UnitOfMeasure")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
                 b.HasKey("Code");
 
-                b.ToTable("Parts");
+                b.HasIndex("SupplierId");
+
+                b.ToTable("Parts", t =>
+                    {
+                        t.HasCheckConstraint("CK_Part_Stock", "\"Stock\" >= 0");
+                    });
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Route", b =>
@@ -1017,22 +1652,28 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<int>("Borders")
-                    .HasColumnType("integer");
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
 
                 b.Property<int>("Days")
+                    .HasColumnType("integer");
+
+                b.Property<int>("DestinationId")
                     .HasColumnType("integer");
 
                 b.Property<DateOnly>("EffectiveFrom")
                     .HasColumnType("date");
 
-                b.Property<bool>("Escort")
+                b.Property<bool>("EscortRequired")
                     .HasColumnType("boolean");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
+
+                b.Property<int>("OriginId")
+                    .HasColumnType("integer");
 
                 b.Property<int>("OutKm")
                     .HasColumnType("integer");
@@ -1043,16 +1684,12 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("ReviewOn")
                     .HasColumnType("date");
 
-                b.Property<decimal>("Toll")
-                    .HasPrecision(18, 2)
-                    .HasColumnType("numeric(18,2)");
-
-                b.Property<string>("Type")
+                b.Property<string>("RouteType")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("VehicleClass")
+                b.Property<string>("VehicleTypeCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -1067,7 +1704,84 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Code");
 
+                b.HasIndex("DestinationId");
+
+                b.HasIndex("OriginId");
+
+                b.HasIndex("VehicleTypeCode");
+
                 b.ToTable("Routes");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.RouteCostLine", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<string>("CostItemCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<decimal>("Qty")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<decimal>("Rate")
+                    .HasPrecision(18, 4)
+                    .HasColumnType("numeric(18,4)");
+
+                b.Property<string>("RouteCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CostItemCode");
+
+                b.HasIndex("RouteCode", "CostItemCode")
+                    .IsUnique();
+
+                b.ToTable("RouteCostLines");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.RouteStop", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("LocationId")
+                    .HasColumnType("integer");
+
+                b.Property<int>("PctOfRoute")
+                    .HasColumnType("integer");
+
+                b.Property<string>("RouteCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("Seq")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("LocationId");
+
+                b.HasIndex("RouteCode", "Seq")
+                    .IsUnique();
+
+                b.ToTable("RouteStops", t =>
+                    {
+                        t.HasCheckConstraint("CK_RouteStop_Pct", "\"PctOfRoute\" BETWEEN 0 AND 100");
+                    });
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Sequence", b =>
@@ -1093,10 +1807,8 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("DeliveredAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<string>("Driver")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
+                b.Property<int>("DriverId")
+                    .HasColumnType("integer");
 
                 b.Property<string>("Eta")
                     .IsRequired()
@@ -1135,22 +1847,28 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<int>("SpeedKmh")
                     .HasColumnType("integer");
 
-                b.Property<int>("StandardKm")
-                    .HasColumnType("integer");
-
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Truck")
+                b.Property<string>("TruckReg")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
+                b.HasIndex("DriverId");
+
+                b.HasIndex("FillingMasterId")
+                    .IsUnique();
+
                 b.HasIndex("JobId");
+
+                b.HasIndex("RouteCode");
+
+                b.HasIndex("TruckReg");
 
                 b.ToTable("ShipmentOrders");
             });
@@ -1162,11 +1880,6 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(400)");
 
                 b.Property<string>("IssueNo")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("JobCardId")
-                    .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -1193,7 +1906,104 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.ToTable("SparePartRequests");
+                b.HasIndex("PartCode");
+
+                b.HasIndex("TaskId");
+
+                b.ToTable("SparePartRequests", t =>
+                    {
+                        t.HasCheckConstraint("CK_SPR_Qty", "\"Qty\" > 0");
+                    });
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Supplier", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("CurrencyCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Phone")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("TaxPin")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("CurrencyCode");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("Suppliers");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.SystemSetting", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("DataType")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Key");
+
+                b.ToTable("Settings");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TimelineEvent", b =>
@@ -1225,14 +2035,16 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Unit")
+                b.Property<string>("UnitCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Id");
 
-                b.HasIndex("JobId");
+                b.HasIndex("UnitCode");
+
+                b.HasIndex("JobId", "Date");
 
                 b.ToTable("Timeline");
             });
@@ -1247,11 +2059,6 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset>("At")
                     .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("JobId")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
 
                 b.Property<string>("Kind")
                     .IsRequired()
@@ -1275,7 +2082,38 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("ShipmentOrderId");
+
                 b.ToTable("TrackingAlerts");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Trailer", b =>
+            {
+                b.Property<string>("Reg")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("FleetNo")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("VehicleTypeCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Reg");
+
+                b.HasIndex("FleetNo")
+                    .IsUnique();
+
+                b.HasIndex("VehicleTypeCode");
+
+                b.ToTable("Trailers");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TransportRequest", b =>
@@ -1295,7 +2133,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("Date")
                     .HasColumnType("date");
 
-                b.Property<string>("From")
+                b.Property<string>("FromText")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -1314,15 +2152,10 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Services")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
                 b.Property<int>("Step")
                     .HasColumnType("integer");
 
-                b.Property<string>("To")
+                b.Property<string>("ToText")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
@@ -1336,7 +2169,26 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CustomerId");
 
+                b.HasIndex("JobId");
+
                 b.ToTable("TransportRequests");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TransportRequestUnit", b =>
+            {
+                b.Property<string>("RequestId")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("UnitCode")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("RequestId", "UnitCode");
+
+                b.HasIndex("UnitCode");
+
+                b.ToTable("TransportRequestUnits");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Tyre", b =>
@@ -1352,20 +2204,19 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<int>("Km")
                     .HasColumnType("integer");
 
-                b.Property<string>("Position")
+                b.Property<string>("PositionCode")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.Property<int>("Retreads")
                     .HasColumnType("integer");
 
-                b.Property<string>("Size")
+                b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Status")
-                    .IsRequired()
+                b.Property<string>("TrailerReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -1373,18 +2224,95 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasPrecision(18, 2)
                     .HasColumnType("numeric(18,2)");
 
-                b.Property<string>("Type")
+                b.Property<string>("TyreSizeCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Vehicle")
+                b.Property<string>("VehicleReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Serial");
 
-                b.ToTable("Tyres");
+                b.HasIndex("PositionCode");
+
+                b.HasIndex("TyreSizeCode");
+
+                b.HasIndex("TrailerReg", "PositionCode")
+                    .IsUnique()
+                    .HasFilter("\"TrailerReg\" IS NOT NULL");
+
+                b.HasIndex("VehicleReg", "PositionCode")
+                    .IsUnique()
+                    .HasFilter("\"VehicleReg\" IS NOT NULL");
+
+                b.ToTable("Tyres", t =>
+                    {
+                        t.HasCheckConstraint("CK_Tyre_OneHolder", "NOT (\"VehicleReg\" IS NOT NULL AND \"TrailerReg\" IS NOT NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TyrePosition", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<string>("AppliesTo")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("Axle")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
+
+                b.Property<string>("TyreSizeCode")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.HasIndex("TyreSizeCode");
+
+                b.ToTable("TyrePositions");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TyreSize", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<decimal>("StandardCost")
+                    .HasPrecision(18, 2)
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("Usage")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("TyreSizes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.User", b =>
@@ -1408,6 +2336,9 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
+
+                b.Property<int?>("DriverId")
+                    .HasColumnType("integer");
 
                 b.Property<int>("FailedLogins")
                     .HasColumnType("integer");
@@ -1443,6 +2374,8 @@ partial class AppDbModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CustomerId");
 
+                b.HasIndex("DriverId");
+
                 b.HasIndex("Username")
                     .IsUnique();
 
@@ -1455,7 +2388,13 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<string>("Driver")
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("DefaultDriverId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("DefaultTrailerReg")
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
@@ -1470,53 +2409,189 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.Property<int?>("OdometerKm")
                     .HasColumnType("integer");
 
+                b.Property<int?>("OwnerSupplierId")
+                    .HasColumnType("integer");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
-                b.Property<bool>("Subcontracted")
-                    .HasColumnType("boolean");
-
-                b.Property<string>("Trailer")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Type")
+                b.Property<string>("VehicleTypeCode")
                     .IsRequired()
                     .HasMaxLength(400)
                     .HasColumnType("character varying(400)");
 
                 b.HasKey("Reg");
 
+                b.HasIndex("DefaultDriverId");
+
+                b.HasIndex("DefaultTrailerReg");
+
+                b.HasIndex("FleetNo")
+                    .IsUnique();
+
+                b.HasIndex("OwnerSupplierId");
+
+                b.HasIndex("VehicleTypeCode");
+
                 b.ToTable("Vehicles");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.VehicleType", b =>
+            {
+                b.Property<string>("Code")
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("Active")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.Property<bool>("CrossBorder")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(400)
+                    .HasColumnType("character varying(400)");
+
+                b.HasKey("Code");
+
+                b.ToTable("VehicleTypes");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Charge", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.ChargeType", "ChargeType")
+                    .WithMany()
+                    .HasForeignKey("ChargeTypeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Currency", null)
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Invoice", null)
+                    .WithMany()
+                    .HasForeignKey("InvoiceNo")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany("Charges")
                     .HasForeignKey("JobId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("ChargeType");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ChargeType", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Currency", "Currency")
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Currency");
+
+                b.Navigation("Unit");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.ClearingEntry", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.EntryType", "EntryType")
+                    .WithMany()
+                    .HasForeignKey("EntryTypeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("NextUnitCode")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("EntryType");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ComplianceDoc", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.ComplianceDocType", "DocType")
+                    .WithMany()
+                    .HasForeignKey("DocTypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Driver", "Driver")
+                    .WithMany()
+                    .HasForeignKey("DriverId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Vehicle")
+                    .WithMany()
+                    .HasForeignKey("VehicleReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("DocType");
+
+                b.Navigation("Driver");
+
+                b.Navigation("Vehicle");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Container", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.ClearingEntry", null)
+                    .WithMany()
+                    .HasForeignKey("ClearingId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.ContainerType", "ContainerType")
+                    .WithMany()
+                    .HasForeignKey("ContainerTypeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Location", "Depot")
+                    .WithMany()
+                    .HasForeignKey("DepotId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.Navigation("ContainerType");
+
+                b.Navigation("Depot");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.ContainerEvent", b =>
@@ -1528,46 +2603,171 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("BetaFleet.Api.Domain.Customer", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Country", "Country")
+                    .WithMany()
+                    .HasForeignKey("CountryCode")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Currency", "Currency")
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Country");
+
+                b.Navigation("Currency");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Driver", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Supplier", "EmployerSupplier")
+                    .WithMany()
+                    .HasForeignKey("EmployerSupplierId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("EmployerSupplier");
+            });
+
         modelBuilder.Entity("BetaFleet.Api.Domain.Expense", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.Currency", null)
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.ExpenseType", "ExpenseType")
+                    .WithMany()
+                    .HasForeignKey("ExpenseTypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Supplier", "Supplier")
+                    .WithMany()
+                    .HasForeignKey("SupplierId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("ExpenseType");
+
+                b.Navigation("Supplier");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.ExpenseType", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Unit");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.FillingMaster", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.Driver", "Driver")
+                    .WithMany()
+                    .HasForeignKey("DriverId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("BetaFleet.Api.Domain.Route", null)
+                b.HasOne("BetaFleet.Api.Domain.Route", "Route")
                     .WithMany()
                     .HasForeignKey("RouteCode")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Trailer", "Trailer")
+                    .WithMany()
+                    .HasForeignKey("TrailerReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Truck")
+                    .WithMany()
+                    .HasForeignKey("TruckReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Driver");
+
+                b.Navigation("Route");
+
+                b.Navigation("Trailer");
+
+                b.Navigation("Truck");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.FmLine", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.CostItem", "CostItem")
+                    .WithMany()
+                    .HasForeignKey("CostItemCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.FillingMaster", null)
                     .WithMany("Lines")
                     .HasForeignKey("FillingMasterId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("CostItem");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Handoff", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("FromUnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Inspection", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Vehicle")
+                    .WithMany()
+                    .HasForeignKey("VehicleReg")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Vehicle");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.InspectionCategory", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Mechanic", "DefaultMechanic")
+                    .WithMany()
+                    .HasForeignKey("DefaultMechanicId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("DefaultMechanic");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.InspectionDefect", b =>
@@ -1577,25 +2777,79 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("InspectionId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.InspectionItem", "InspectionItem")
+                    .WithMany()
+                    .HasForeignKey("InspectionItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("InspectionItem");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.InspectionItem", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.InspectionCategory", "Category")
+                    .WithMany()
+                    .HasForeignKey("CategoryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Part", "DefaultPart")
+                    .WithMany()
+                    .HasForeignKey("DefaultPartCode")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Category");
+
+                b.Navigation("DefaultPart");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Invoice", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.Currency", null)
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.Customer", "Customer")
                     .WithMany()
                     .HasForeignKey("CustomerId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("SbuCode")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Customer");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.InvoiceLine", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.Charge", null)
+                    .WithMany()
+                    .HasForeignKey("ChargeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("BetaFleet.Api.Domain.Invoice", null)
                     .WithMany("Lines")
                     .HasForeignKey("InvoiceNo")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Job", null)
+                    .WithMany()
+                    .HasForeignKey("JobId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 
@@ -1604,28 +2858,85 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.HasOne("BetaFleet.Api.Domain.Customer", "Customer")
                     .WithMany()
                     .HasForeignKey("CustomerId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
                 b.Navigation("Customer");
             });
 
+        modelBuilder.Entity("BetaFleet.Api.Domain.JobCard", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Inspection", null)
+                    .WithMany()
+                    .HasForeignKey("InspectionId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Vehicle")
+                    .WithMany()
+                    .HasForeignKey("VehicleReg")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Vehicle");
+            });
+
         modelBuilder.Entity("BetaFleet.Api.Domain.JobCardTask", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.InspectionCategory", "Category")
+                    .WithMany()
+                    .HasForeignKey("CategoryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.JobCard", null)
                     .WithMany("Tasks")
                     .HasForeignKey("JobCardId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Mechanic", "Mechanic")
+                    .WithMany()
+                    .HasForeignKey("MechanicId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Part", "Part")
+                    .WithMany()
+                    .HasForeignKey("PartCode")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Category");
+
+                b.Navigation("Mechanic");
+
+                b.Navigation("Part");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.JobDocument", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.JobDocumentType", "DocumentType")
+                    .WithMany()
+                    .HasForeignKey("DocumentTypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany("Documents")
                     .HasForeignKey("JobId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("DocumentType");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.JobDocumentType", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Unit");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.JobLeg", b =>
@@ -1635,15 +2946,173 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("JobId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Location", "Location")
+                    .WithMany()
+                    .HasForeignKey("LocationId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", "Unit")
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Location");
+
+                b.Navigation("Unit");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Location", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Country", "Country")
+                    .WithMany()
+                    .HasForeignKey("CountryCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Country");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Part", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Supplier", "Supplier")
+                    .WithMany()
+                    .HasForeignKey("SupplierId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Supplier");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Route", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Location", "Destination")
+                    .WithMany()
+                    .HasForeignKey("DestinationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Location", "Origin")
+                    .WithMany()
+                    .HasForeignKey("OriginId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.VehicleType", "VehicleType")
+                    .WithMany()
+                    .HasForeignKey("VehicleTypeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Destination");
+
+                b.Navigation("Origin");
+
+                b.Navigation("VehicleType");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.RouteCostLine", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.CostItem", "CostItem")
+                    .WithMany()
+                    .HasForeignKey("CostItemCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Route", null)
+                    .WithMany("CostLines")
+                    .HasForeignKey("RouteCode")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("CostItem");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.RouteStop", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Location", "Location")
+                    .WithMany()
+                    .HasForeignKey("LocationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Route", null)
+                    .WithMany("Stops")
+                    .HasForeignKey("RouteCode")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Location");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.ShipmentOrder", b =>
             {
+                b.HasOne("BetaFleet.Api.Domain.Driver", "Driver")
+                    .WithMany()
+                    .HasForeignKey("DriverId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.FillingMaster", "FillingMaster")
+                    .WithOne()
+                    .HasForeignKey("BetaFleet.Api.Domain.ShipmentOrder", "FillingMasterId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("BetaFleet.Api.Domain.Job", null)
                     .WithMany()
                     .HasForeignKey("JobId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Route", "Route")
+                    .WithMany()
+                    .HasForeignKey("RouteCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Truck")
+                    .WithMany()
+                    .HasForeignKey("TruckReg")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Driver");
+
+                b.Navigation("FillingMaster");
+
+                b.Navigation("Route");
+
+                b.Navigation("Truck");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.SparePartRequest", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Part", "Part")
+                    .WithMany()
+                    .HasForeignKey("PartCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.JobCardTask", "Task")
+                    .WithMany("PartRequests")
+                    .HasForeignKey("TaskId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.Navigation("Part");
+
+                b.Navigation("Task");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Supplier", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Currency", "Currency")
+                    .WithMany()
+                    .HasForeignKey("CurrencyCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Currency");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TimelineEvent", b =>
@@ -1653,6 +3122,34 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .HasForeignKey("JobId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TrackingAlert", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.ShipmentOrder", "ShipmentOrder")
+                    .WithMany()
+                    .HasForeignKey("ShipmentOrderId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("ShipmentOrder");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Trailer", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.VehicleType", "VehicleType")
+                    .WithMany()
+                    .HasForeignKey("VehicleTypeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("VehicleType");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TransportRequest", b =>
@@ -1660,19 +3157,122 @@ partial class AppDbModelSnapshot : ModelSnapshot
                 b.HasOne("BetaFleet.Api.Domain.Customer", "Customer")
                     .WithMany()
                     .HasForeignKey("CustomerId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Job", null)
+                    .WithMany()
+                    .HasForeignKey("JobId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Customer");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TransportRequestUnit", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.TransportRequest", null)
+                    .WithMany("Units")
+                    .HasForeignKey("RequestId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.Navigation("Customer");
+                b.HasOne("BetaFleet.Api.Domain.BusinessUnit", null)
+                    .WithMany()
+                    .HasForeignKey("UnitCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Tyre", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.TyrePosition", "Position")
+                    .WithMany()
+                    .HasForeignKey("PositionCode")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Trailer", "Trailer")
+                    .WithMany()
+                    .HasForeignKey("TrailerReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.TyreSize", "TyreSize")
+                    .WithMany()
+                    .HasForeignKey("TyreSizeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BetaFleet.Api.Domain.Vehicle", "Vehicle")
+                    .WithMany()
+                    .HasForeignKey("VehicleReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.Navigation("Position");
+
+                b.Navigation("Trailer");
+
+                b.Navigation("TyreSize");
+
+                b.Navigation("Vehicle");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TyrePosition", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.TyreSize", "TyreSize")
+                    .WithMany()
+                    .HasForeignKey("TyreSizeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("TyreSize");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.User", b =>
             {
                 b.HasOne("BetaFleet.Api.Domain.Customer", "Customer")
                     .WithMany()
-                    .HasForeignKey("CustomerId");
+                    .HasForeignKey("CustomerId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Driver", "Driver")
+                    .WithMany()
+                    .HasForeignKey("DriverId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.Navigation("Customer");
+
+                b.Navigation("Driver");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Vehicle", b =>
+            {
+                b.HasOne("BetaFleet.Api.Domain.Driver", "DefaultDriver")
+                    .WithMany()
+                    .HasForeignKey("DefaultDriverId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Trailer", "DefaultTrailer")
+                    .WithMany()
+                    .HasForeignKey("DefaultTrailerReg")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.Supplier", "OwnerSupplier")
+                    .WithMany()
+                    .HasForeignKey("OwnerSupplierId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BetaFleet.Api.Domain.VehicleType", "VehicleType")
+                    .WithMany()
+                    .HasForeignKey("VehicleTypeCode")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("DefaultDriver");
+
+                b.Navigation("DefaultTrailer");
+
+                b.Navigation("OwnerSupplier");
+
+                b.Navigation("VehicleType");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.Container", b =>
@@ -1709,6 +3309,23 @@ partial class AppDbModelSnapshot : ModelSnapshot
         modelBuilder.Entity("BetaFleet.Api.Domain.JobCard", b =>
             {
                 b.Navigation("Tasks");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.JobCardTask", b =>
+            {
+                b.Navigation("PartRequests");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.Route", b =>
+            {
+                b.Navigation("CostLines");
+
+                b.Navigation("Stops");
+            });
+
+        modelBuilder.Entity("BetaFleet.Api.Domain.TransportRequest", b =>
+            {
+                b.Navigation("Units");
             });
 #pragma warning restore 612, 618
     }

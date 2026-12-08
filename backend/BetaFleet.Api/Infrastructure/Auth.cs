@@ -62,6 +62,7 @@ public static class AuthSetup
             new(TokenVersionClaim, u.TokenVersion.ToString()), new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
         if (u.CustomerId is { } c) claims.Add(new(Claims.CustomerId, c.ToString()));
+        if (u.DriverId is { } d) claims.Add(new(Claims.DriverId, d.ToString()));
         if (u.MustChangePassword) claims.Add(new(MustChangeClaim, "1"));
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(o.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(o.Issuer, o.Audience, claims, expires: DateTime.UtcNow.AddHours(o.Hours), signingCredentials: creds);
