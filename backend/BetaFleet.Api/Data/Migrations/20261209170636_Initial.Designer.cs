@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BetaFleet.Api.Data.Migrations;
 
 [DbContext(typeof(AppDb))]
-[Migration("20261208111016_Initial")]
-partial class _20261208111016_Initial
+[Migration("20261209170636_Initial")]
+partial class _20261209170636_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1971,37 +1971,6 @@ partial class _20261208111016_Initial
                     .IsUnique();
 
                 b.ToTable("Suppliers");
-            });
-
-        modelBuilder.Entity("BetaFleet.Api.Domain.SystemSetting", b =>
-            {
-                b.Property<string>("Key")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Category")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("DataType")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Description")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Value")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.HasKey("Key");
-
-                b.ToTable("Settings");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TimelineEvent", b =>

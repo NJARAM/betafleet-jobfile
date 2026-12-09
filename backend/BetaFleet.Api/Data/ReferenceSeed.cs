@@ -34,20 +34,6 @@ public static class ReferenceSeed
             new Currency { Code = "ZMW", Name = "Zambian kwacha", Symbol = "K", RateToBase = 0.037000m },
             new Currency { Code = "KES", Name = "Kenyan shilling", Symbol = "KSh", RateToBase = 0.007700m }]);
 
-        await Fill(db.Settings, [
-            new SystemSetting { Key = AppSettings.CompanyName, Value = "BetaFleet Integrated Logistics", DataType = "Text", Category = "Company", Description = "Shown on documents and the portal" },
-            new SystemSetting { Key = AppSettings.BaseCurrency, Value = "USD", DataType = "Text", Category = "Finance", Description = "Currency that rates and reports are kept in" },
-            new SystemSetting { Key = AppSettings.VatRatePct, Value = "18", Category = "Finance", Description = "VAT on services (%). Disbursements are passed through without VAT." },
-            new SystemSetting { Key = AppSettings.ExpenseFinanceLimit, Value = "1000", Category = "Finance", Description = "Expenses above this amount also need Finance approval" },
-            new SystemSetting { Key = AppSettings.FmTolerancePct, Value = "5", Category = "Operations", Description = "Filling-master lines further than this % from standard need a reason" },
-            new SystemSetting { Key = AppSettings.ContainerFreeDays, Value = "14", Category = "Operations", Description = "Shipping-line free days before container detention starts" },
-            new SystemSetting { Key = AppSettings.TyreMinTreadMm, Value = "4", Category = "Fleet", Description = "Legal minimum tread depth (mm); below it the truck fails its fitness check" },
-            new SystemSetting { Key = AppSettings.LabourRate, Value = "15", Category = "Fleet", Description = "Workshop labour cost per hour" },
-            new SystemSetting { Key = AppSettings.RetreadCost, Value = "140", Category = "Fleet", Description = "Cost added to a tyre for each retread" },
-            new SystemSetting { Key = AppSettings.MaxRetreads, Value = "2", Category = "Fleet", Description = "Retreads allowed per casing before it must be scrapped" },
-            new SystemSetting { Key = AppSettings.RetreadTreadMm, Value = "12", Category = "Fleet", Description = "Tread depth of a tyre back from the retreader (mm)" },
-            new SystemSetting { Key = AppSettings.SpeedLimitKmh, Value = "80", Category = "Fleet", Description = "GPS speeding alert threshold (km/h)" }]);
-
         await Fill(db.Locations, new (string Code, string Name, string Type, string Cty)[]
         {
             ("DAR-PORT", "Dar es Salaam port", "Port", "TZ"), ("KICD", "Kilimanjaro ICD (KICD)", "ICD", "TZ"), ("KUR-ICD", "Kurasini ICD", "ICD", "TZ"), ("MBZ-ICD", "Mbezi ICD", "ICD", "TZ"),

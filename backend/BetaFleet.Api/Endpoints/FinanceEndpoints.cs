@@ -125,6 +125,7 @@ public static class FinanceEndpoints
         foreach (var (sbu, items) in groups)
         {
             var inv = new Invoice { No = await db.NextNumber("INV", "", 5), Date = Clock.Today, CustomerId = customer.Id, Customer = customer, SbuCode = sbu, CurrencyCode = customer.CurrencyCode, VatRatePct = vat };
+            inv.SapDocNo = $"A/R {inv.No}";
             foreach (var c in items)
             {
                 inv.Lines.Add(new InvoiceLine { InvoiceNo = inv.No, ChargeId = c.Id, UnitCode = c.UnitCode, JobId = c.JobId, Description = c.Description, IsDisbursement = c.Kind == ChargeKind.Disbursement, Amount = c.Kind == ChargeKind.Disbursement ? c.Cost : c.Revenue });

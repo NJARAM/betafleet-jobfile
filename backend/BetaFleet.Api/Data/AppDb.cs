@@ -11,7 +11,6 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<Location> Locations => Set<Location>();
-    public DbSet<SystemSetting> Settings => Set<SystemSetting>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<EntryType> EntryTypes => Set<EntryType>();
@@ -78,7 +77,6 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         m.Entity<Country>(e => { e.HasKey(x => x.Code); e.Property(x => x.Code).HasMaxLength(2); });
         m.Entity<Currency>(e => { e.HasKey(x => x.Code); e.Property(x => x.Code).HasMaxLength(3); e.Property(x => x.RateToBase).HasPrecision(18, 6); });
         m.Entity<Location>(e => { e.HasIndex(x => x.Code).IsUnique(); e.HasOne(x => x.Country).WithMany().HasForeignKey(x => x.CountryCode); });
-        m.Entity<SystemSetting>(e => e.HasKey(x => x.Key));
         m.Entity<Customer>(e =>
         {
             e.HasIndex(x => x.Code).IsUnique(); e.HasIndex(x => x.Name).IsUnique();

@@ -33,51 +33,28 @@ docker compose down -v; docker compose up -d --build
 - **Job files**: control tower, job list, job 360 (legs, timeline, documents, charges and margin, cargo and trips, hand-overs), open-job wizard, hand-over queue.
 - **Clearing & Forwarding**: six-stage customs entries (release automatically hands over to the next unit), container tracking with ISO 6346 check digits and 14-day detention.
 - **Transit**: route master with standard trip costs, filling masters (draft → approval → disbursement → shipment order), truck fitness checks, live tracking, GPS alerts, POD.
-- **Finance**: billing (consolidated or per unit, VAT on services only, credit-limit warning), invoices queued to SAP through the integration bridge, two-level expense approval, profitability by job, unit and customer.
+- **Finance**: billing (consolidated or per unit, VAT on services only, credit-limit warning), "post to SAP" on raise (simulated, as in the prototype), two-level expense approval, profitability by job, unit and customer.
 - **Customer portal**: customer view of files, trips, documents and invoices; transport requests that ops review and turn into job files.
 - **Fleet**: vehicle and driver register, compliance expiries, workshop (inspection → job card → parts → close), tyre lifecycle, driver app.
 
-## Data model and master data
+## Data model
 
-The schema is normalized so the app can grow without code changes. 55 tables are split into master data (reference lists) and transactions, which point at master data by foreign key.
+The app covers only what the prototype has. The schema is normalized: transactions point at reference tables by foreign key, never by typed text.
 
-**Master data:** set up under **Administration → Master data**. Every screen's dropdowns come from these tables.
+**Masters:** under **Administration → Masters**, as in the prototype: trucks, trailers, drivers, customers, users, and roles & permissions (what each role can do per module, as the API enforces it). Admins and ops managers edit fleet masters; finance and ops managers edit customers.
 
-| Group | Tables |
-| --- | --- |
-| Organisation | Business units, System settings, Countries, Currencies, Locations (ports, ICDs, warehouses, empty depots, borders, cities) |
-| Parties | Customers, Suppliers & payees |
-| Clearing & documents | Customs entry types, Container types (ISO), Job document types |
-| Finance | Charge types (rate card), Expense types, Trip cost items |
-| Routes | Routes, Route cost lines, Route stops |
-| Fleet | Vehicle types, Vehicles, Trailers, Drivers, Compliance document types |
-| Workshop | Mechanics, Inspection sections, Inspection checklist items, Parts, Tyre sizes, Tyre positions |
+**Reference tables:** seeded on first start and used only for dropdowns and keys, with no setup screens. These are business units, countries, currencies, locations, suppliers, entry and container types, job document types, charge and expense types, trip cost items, routes with cost lines and stops, vehicle and compliance document types, mechanics, the inspection checklist, parts, and tyre sizes and positions. Routes are viewed in the Route master.
 
 **Rules the schema enforces:**
-- **Foreign keys, not typed text:** every party, unit, vehicle, driver, place and type is stored as a foreign key. Renaming a supplier or a location updates it everywhere.
-- **One fact in one place:** a job's units are its legs, not a text column. An expense's unit comes from its expense type. A shipment order points at its filling master, not the reverse.
-- **Records in use can't be deleted:** master data that transactions reference is protected by restrict foreign keys. Untick **Active** instead, which hides the record from new work and keeps history intact. Only an aggregate's own child rows cascade (for example, job → legs and invoice → lines).
-- **Check constraints:**
-  - Each compliance document belongs to exactly one truck or driver.
-  - Each tyre is on at most one truck or trailer, and each wheel position holds at most one tyre.
-  - Stock can't go negative, and expense amounts must be positive.
-  - Progress values stay between 0 and 100.
-- **Snapshots on purpose:** a few fields keep text as it was at the time. Audit entries keep who did something; invoice lines keep what was billed; portal requests keep what the customer typed. These records shouldn't change if master data does later.
-- **Business rules in System settings:** VAT, the expense approval limit, the filling-master tolerance, container free days, minimum tyre tread, labour rate, retread cost and limits, and the GPS speed limit. Changing a value takes effect on the next request.
+- **Foreign keys, not typed text:** every party, unit, vehicle, driver, place and type is a foreign key.
+- **One fact in one place:** a job's units are its legs. An expense's unit comes from its expense type. A shipment order points at its filling master.
+- **Records in use can't be deleted:** restrict foreign keys protect referenced rows (untick **Active** instead). Only an aggregate's own child rows cascade (job → legs, invoice → lines).
+- **Check constraints:** a compliance document belongs to exactly one truck or driver; a tyre is on at most one truck or trailer and a wheel position holds one tyre; stock can't go negative; expense amounts are positive; progress stays 0–100.
+- **Snapshots on purpose:** audit entries, invoice lines and portal requests keep text as it was at the time.
 
-**Starter data:**
-- **Every install:** on first start, `ReferenceSeed` creates what any install needs. That's business units, settings, currencies, countries and corridor locations, entry and container types, the rate card, expense types, trip cost items, vehicle and compliance types, the inspection checklist, and tyre sizes and positions. It only fills empty tables, so an administrator's changes are never overwritten.
-- **Demo installs:** the sample customers, fleet and jobs are added only when `SEED_SAMPLE_DATA=true`.
+**Fixed business rules** (from the prototype, in `AppSettings.cs`): VAT 18% on services only, Finance approval above $1,000, 5% filling-master tolerance, 14 container free days, 4 mm minimum tyre tread.
 
-**Who can edit what:**
-- **Admin:** everything.
-- **Finance:** customers, suppliers, currencies, the rate card, expense types and cost items.
-- **Ops manager:** customers, locations, routes, entry and container types, and fleet tables.
-- **Workshop:** mechanics, the checklist, parts and tyres.
-- **Storekeeper:** parts.
-- **Other staff:** read only.
-
-**Adding a master table:** add the entity and its configuration in `AppDb`, add one line to `MasterEndpoints.Defs`, and add a migration. The Master data screen builds the table, form, dropdowns and validation from the schema.
+**Demo data:** the sample customers, fleet and jobs load only when `SEED_SAMPLE_DATA=true`.
 
 ## Business rules enforced by the API
 
@@ -97,7 +74,7 @@ Users sign in with a username and password and get a JWT that lasts 10 hours. Th
 - **Temporary passwords:** new accounts and admin resets get one. Until the user changes it, the account can only reach the change-password screen.
 - **Customer accounts:** linked to one customer. They can only see that customer's portal and request transport for it.
 - **Driver accounts:** can only see and update their own trips.
-- **Staff roles:** clerk, ops manager, unit head, finance, workshop, storekeeper and admin. Each write endpoint checks the role (`Actor.Require`). Admins manage accounts under **Users**.
+- **Staff roles:** clerk, ops manager, unit head, finance, workshop, storekeeper and admin. Each write endpoint checks the role (`Actor.Require`). Admins manage accounts under **Masters → Users**.
 
 **Local demo:** on an empty database, docker compose creates one account per role, all sharing `DEMO_PASSWORD`. The default is in `docker-compose.yml`.
 
@@ -115,10 +92,6 @@ Users sign in with a username and password and get a JWT that lasts 10 hours. Th
 | `everdigitio.portal` | Customer (Everdigitio Ltd) |
 
 **Production:** in `.env`, set `JWT_KEY` (`openssl rand -base64 48`), leave `DEMO_PASSWORD` empty and set `ADMIN_PASSWORD`. The first start creates only `admin`, who must change that password at first sign-in and then creates everyone else. Serve it over HTTPS (behind your reverse proxy), because the password and token go over the wire.
-
-## SAP Business One
-
-The API never calls SAP directly. `SapBridgeWorker` picks up queued invoices and posts them to the integration bridge at `SAP_BRIDGE_URL` (`POST {url}/api/ar-invoices`). Each line carries the job file and unit as cost-centre dimensions. If `SAP_BRIDGE_URL` is empty and `SAP_DEMO_MODE=true`, invoices are marked posted with a demo A/R number.
 
 ## Development
 

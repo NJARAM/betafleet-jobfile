@@ -26,8 +26,7 @@ import Workshop from './pages/Workshop';
 import Tyres from './pages/Tyres';
 import Compliance from './pages/Compliance';
 import DriverApp from './pages/DriverApp';
-import Users from './pages/Users';
-import MasterData from './pages/MasterData';
+import Masters from './pages/Masters';
 import './styles.css';
 
 const qc = new QueryClient({
@@ -66,8 +65,7 @@ function App() {
           <Route path="tyres" element={<Tyres />} />
           <Route path="compliance" element={<Compliance />} />
           <Route path="driver" element={<DriverApp />} />
-          <Route path="users" element={<Users />} />
-          <Route path="master-data" element={<MasterData />} />
+          <Route path="masters" element={<Masters />} />
           <Route path="*" element={<div className="card">Page not found.</div>} />
         </Route>
       </Routes>

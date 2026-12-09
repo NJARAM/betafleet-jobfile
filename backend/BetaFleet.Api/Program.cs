@@ -36,9 +36,6 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownIPNetworks.Clear(); o.KnownProxies.Clear(); // only reachable through the nginx container on the compose network
 });
 builder.Services.AddScoped<AppSettings>();
-builder.Services.AddHttpClient("sap", c => c.Timeout = TimeSpan.FromSeconds(30));
-builder.Services.Configure<SapOptions>(builder.Configuration.GetSection("Sap"));
-builder.Services.AddHostedService<SapBridgeWorker>();
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5181"])
     .AllowAnyHeader().AllowAnyMethod()));
@@ -73,6 +70,6 @@ api.MapTransit();
 api.MapFinance();
 api.MapFleet();
 api.MapPortal();
-api.MapMaster();
+api.MapMasters();
 
 app.Run();

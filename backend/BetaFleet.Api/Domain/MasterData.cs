@@ -54,17 +54,6 @@ public class Location
     public bool Active { get; set; } = true;
 }
 
-/// Tunable business rules (VAT, approval limits, tolerances) so they change without a release.
-public class SystemSetting
-{
-    public required string Key { get; set; }
-    public required string Value { get; set; }
-    [Options("Number", "Text", "Boolean")]
-    public string DataType { get; set; } = "Number";
-    [Options("Finance", "Operations", "Fleet", "Company")]
-    public string Category { get; set; } = "Company";
-    public string Description { get; set; } = "";
-}
 
 // ============================================================================================
 // Parties

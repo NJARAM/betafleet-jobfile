@@ -7,7 +7,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BetaFleet.Api.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261208111016_Initial : Migration
+public partial class _20261209170636_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -166,21 +166,6 @@ public partial class _20261208111016_Initial : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_Sequences", x => x.Name);
-            });
-
-        migrationBuilder.CreateTable(
-            name: "Settings",
-            columns: table => new
-            {
-                Key = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
-                Value = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
-                DataType = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
-                Category = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false),
-                Description = table.Column<string>(type: "character varying(400)", maxLength: 400, nullable: false)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_Settings", x => x.Key);
             });
 
         migrationBuilder.CreateTable(
@@ -2257,9 +2242,6 @@ public partial class _20261208111016_Initial : Migration
 
         migrationBuilder.DropTable(
             name: "Sequences");
-
-        migrationBuilder.DropTable(
-            name: "Settings");
 
         migrationBuilder.DropTable(
             name: "SparePartRequests");

@@ -29,9 +29,6 @@ services:
         condition: service_healthy
     environment:
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=betafleet;Username=betafleet;Password=${POSTGRES_PASSWORD:-betafleet}"
-      # Leave SAP_BRIDGE_URL empty to run in demo mode (invoices are marked posted with a fake A/R number).
-      Sap__BridgeUrl: ${SAP_BRIDGE_URL:-}
-      Sap__DemoMode: ${SAP_DEMO_MODE:-true}
       Seed__SampleData: ${SEED_SAMPLE_DATA:-true}
       # Local dev uses the placeholders below. Production sets real values in .env (see .env.example).
       Jwt__Key: ${JWT_KEY:-betafleet-local-dev-signing-key-change-me-before-any-real-use-2026}

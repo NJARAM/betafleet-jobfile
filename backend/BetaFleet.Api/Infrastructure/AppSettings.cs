@@ -1,27 +1,28 @@
 using System.Globalization;
-using BetaFleet.Api.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace BetaFleet.Api.Infrastructure;
 
-/// Business rules read from the SystemSettings table (master data), loaded once per request.
-public class AppSettings(AppDb db)
+/// The prototype's fixed business rules. Kept behind one class so endpoints read them by name.
+public class AppSettings
 {
-    public const string VatRatePct = "Finance.VatRatePct", ExpenseFinanceLimit = "Finance.ExpenseFinanceApprovalLimit",
-        BaseCurrency = "Finance.BaseCurrency", FmTolerancePct = "Operations.FillingMasterTolerancePct",
-        ContainerFreeDays = "Operations.ContainerFreeDays", TyreMinTreadMm = "Fleet.TyreMinTreadMm",
-        LabourRate = "Fleet.WorkshopLabourRatePerHour", RetreadCost = "Fleet.RetreadCost", MaxRetreads = "Fleet.MaxRetreads",
-        RetreadTreadMm = "Fleet.RetreadTreadMm", SpeedLimitKmh = "Fleet.SpeedLimitKmh", CompanyName = "Company.Name";
+    public const string VatRatePct = "VatRatePct", ExpenseFinanceLimit = "ExpenseFinanceLimit", FmTolerancePct = "FmTolerancePct",
+        ContainerFreeDays = "ContainerFreeDays", TyreMinTreadMm = "TyreMinTreadMm", LabourRate = "LabourRate",
+        RetreadCost = "RetreadCost", MaxRetreads = "MaxRetreads", RetreadTreadMm = "RetreadTreadMm", SpeedLimitKmh = "SpeedLimitKmh";
 
-    Dictionary<string, string>? cache;
-
-    async Task<string> Raw(string key)
+    static readonly Dictionary<string, decimal> Values = new()
     {
-        cache ??= await db.Settings.AsNoTracking().ToDictionaryAsync(s => s.Key, s => s.Value);
-        return cache.TryGetValue(key, out var v) ? v : throw new InvalidOperationException($"System setting '{key}' is missing. Add it under Master data → System settings.");
-    }
+        [VatRatePct] = 18,           // VAT on services; disbursements are exempt
+        [ExpenseFinanceLimit] = 1000, // above this the Finance manager also approves
+        [FmTolerancePct] = 5,        // filling-master variance needing a reason
+        [ContainerFreeDays] = 14,    // free days before detention
+        [TyreMinTreadMm] = 4,
+        [LabourRate] = 15,
+        [RetreadCost] = 140,
+        [MaxRetreads] = 2,
+        [RetreadTreadMm] = 12,
+        [SpeedLimitKmh] = 80
+    };
 
-    public async Task<decimal> Dec(string key) => decimal.Parse(await Raw(key), CultureInfo.InvariantCulture);
+    public Task<decimal> Dec(string key) => Task.FromResult(Values[key]);
     public async Task<int> Int(string key) => (int)await Dec(key);
-    public Task<string> Text(string key) => Raw(key);
 }

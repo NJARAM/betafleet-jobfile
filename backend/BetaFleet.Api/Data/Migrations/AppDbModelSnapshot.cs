@@ -16,7 +16,7 @@ partial class AppDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208111016_Initial";
+    public override string LastMigrationId => "20261209170636_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1973,37 +1973,6 @@ partial class AppDbModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Suppliers");
-            });
-
-        modelBuilder.Entity("BetaFleet.Api.Domain.SystemSetting", b =>
-            {
-                b.Property<string>("Key")
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Category")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("DataType")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Description")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.Property<string>("Value")
-                    .IsRequired()
-                    .HasMaxLength(400)
-                    .HasColumnType("character varying(400)");
-
-                b.HasKey("Key");
-
-                b.ToTable("Settings");
             });
 
         modelBuilder.Entity("BetaFleet.Api.Domain.TimelineEvent", b =>

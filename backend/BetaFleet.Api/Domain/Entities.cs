@@ -255,7 +255,7 @@ public class Invoice
     public string CurrencyCode { get; set; } = "USD";
     public decimal VatRatePct { get; set; }            // rate in force when raised
     public string Status { get; set; } = "Open";       // Open, Paid
-    public string SapStatus { get; set; } = "Queued";  // Queued, Posted, Failed
+    public string SapStatus { get; set; } = "Posted";  // the prototype posts to SAP on raise (simulated)
     public string? SapDocNo { get; set; }
     public List<InvoiceLine> Lines { get; set; } = [];
 }

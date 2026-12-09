@@ -30,7 +30,7 @@ public static class ClearingEndpoints
         var c = api.MapGroup("/containers").WithTags("Container tracking");
         c.MapGet("/", async (AppDb db) =>
         {
-            var free = await new AppSettings(db).Int(AppSettings.ContainerFreeDays);
+            var free = await new AppSettings().Int(AppSettings.ContainerFreeDays);
             var list = await db.Containers.Include(x => x.Events).Include(x => x.ContainerType).Include(x => x.Depot).OrderBy(x => x.JobId).ThenBy(x => x.Number).ToListAsync();
             return list.Select(x => ContainerRow(x, free));
         });
@@ -114,7 +114,7 @@ public static class ClearingEndpoints
         db.Containers.Add(c);
         await db.SaveChangesAsync();
         c.ContainerType = type;
-        return Results.Created($"/api/containers/{c.Id}", ContainerRow(c, await new AppSettings(db).Int(AppSettings.ContainerFreeDays)));
+        return Results.Created($"/api/containers/{c.Id}", ContainerRow(c, await new AppSettings().Int(AppSettings.ContainerFreeDays)));
     }
 
     static async Task<IResult> UpdateContainer(AppDb db, HttpContext ctx, int id, ContainerUpdateRequest r)
@@ -134,7 +134,7 @@ public static class ClearingEndpoints
         c.Events.Add(new ContainerEvent { Date = Clock.Today, Text = r.Status + (depotName is not null ? $" · {depotName}" : "") + (r.Note is { Length: > 0 } ? $" · {r.Note}" : "") });
         db.Log("Container", c.Number, actor, $"Status → {r.Status}");
         await db.SaveChangesAsync();
-        return Results.Ok(ContainerRow(c, await new AppSettings(db).Int(AppSettings.ContainerFreeDays)));
+        return Results.Ok(ContainerRow(c, await new AppSettings().Int(AppSettings.ContainerFreeDays)));
     }
 }
 

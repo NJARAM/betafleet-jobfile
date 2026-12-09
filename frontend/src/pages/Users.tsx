@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { api, useAction, useApi } from '../api';
 import { ROLE_LABEL, useSession } from '../session';
-import { ErrorLine, Loading, Modal, PageTop, Pill, fmtDateTime, useToast } from '../ui';
+import { ErrorLine, Loading, Modal, Pill, fmtDateTime, useToast } from '../ui';
 
 type U = { id: number; username: string; displayName: string; role: string; customerId?: number; customer?: string; driverId?: number; driver?: string; active: boolean; mustChangePassword: boolean; lastLoginAt?: string; locked: boolean };
 type Cust = { id: number; name: string };
 const ROLES = Object.keys(ROLE_LABEL);
 
-export default function Users() {
+/** Users tab of the Masters screen. */
+export function UsersPanel() {
   const q = useApi<U[]>('/users');
   const [edit, setEdit] = useState<U | 'new' | null>(null);
   return (
     <>
-      <PageTop crumb="Administration" title="Users" sub="Accounts, roles and access. New accounts and password resets get a temporary password the user must change at first sign-in."
-        right={<button className="btn pri" onClick={() => setEdit('new')}>+ New user</button>} />
       <section className="card tight">
+        <div className="card-h"><div><h2>Users</h2><div className="muted small">New accounts and password resets get a temporary password the user must change at first sign-in.</div></div>
+          <button className="btn pri" onClick={() => setEdit('new')}>+ New user</button></div>
         <Loading q={q}>{rows => <div className="scroll"><table style={{ minWidth: 820 }}>
           <thead><tr><th>User</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead>
           <tbody>{rows.map(u => <tr key={u.id}>

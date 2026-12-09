@@ -81,8 +81,7 @@ export default function Layout() {
           <Item to="/compliance" count={c?.expiredDocs} bad>{icon('M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4')}Compliance</Item>
           <Item to="/driver">{icon('M7 2h10v20H7zM11 18h2')}Driver app</Item>
           <div className="grp">ADMINISTRATION</div>
-          <Item to="/master-data">{icon('M4 6h16M4 12h16M4 18h10')}Master data</Item>
-          {user!.role === 'admin' && <><Item to="/users">{icon('M16 19v-1a4 4 0 00-4-4H7a4 4 0 00-4 4v1M9.5 10a3.5 3.5 0 100-7 3.5 3.5 0 000 7M21 19v-1a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8')}Users</Item></>}
+          <Item to="/masters">{icon('M4 6h16M4 12h16M4 18h10')}Masters</Item>
         </>}
       </aside>
       <main className="main" id="view">

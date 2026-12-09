@@ -10,58 +10,56 @@ using Route = BetaFleet.Api.Domain.Route;
 
 namespace BetaFleet.Api.Endpoints;
 
-/// One master-data table on the admin screen: who may edit it, and whether rows may be added or deleted.
-public record MasterDef(string Name, Type Type, string Label, string Group, string Description, string[] EditRoles, bool AllowCreate = true, bool AllowDelete = true);
+/// One master table on the prototype's Masters screen. Lookups are seeded reference tables offered only as dropdown options.
+public record MasterDef(string Name, Type Type, string Label, string[] EditRoles, bool Lookup = false);
 
-/// Generic maintenance for every master-data table, driven by the EF model: field types, required flags, lengths,
-/// dropdown options and foreign keys all come from the schema, so a new master table only needs one line in Defs.
+/// The prototype's Masters screen (trucks, trailers, drivers, customers), driven by the EF model: field types, required
+/// flags, lengths, dropdown options and foreign keys come from the schema.
 public static partial class MasterEndpoints
 {
-    const string A = Roles.Admin, F = Roles.Finance, O = Roles.OpsManager, W = Roles.Workshop, S = Roles.Storekeeper;
+    const string O = Roles.OpsManager, F = Roles.Finance;
 
     public static readonly MasterDef[] Defs =
     [
-        new("business-units", typeof(BusinessUnit), "Business units", "Organisation", "Operating units a job file passes through. Codes are fixed; names, colours and stage labels can change.", [A], AllowCreate: false, AllowDelete: false),
-        new("settings", typeof(SystemSetting), "System settings", "Organisation", "Tunable business rules: VAT, approval limits, tolerances, fleet thresholds.", [A], AllowCreate: false, AllowDelete: false),
-        new("countries", typeof(Country), "Countries", "Organisation", "Countries for locations and customer addresses.", [A, O]),
-        new("currencies", typeof(Currency), "Currencies", "Organisation", "Currencies and their rate to the base currency (USD).", [A, F]),
-        new("locations", typeof(Location), "Locations", "Organisation", "Ports, ICDs, warehouses, empty depots, borders and cities.", [A, O]),
-        new("customers", typeof(Customer), "Customers", "Parties", "Customer accounts, tax details, payment terms and credit limits.", [A, F, O]),
-        new("suppliers", typeof(Supplier), "Suppliers & payees", "Parties", "Everyone BetaFleet pays: authorities, shipping lines, labour, subcontractors, parts vendors.", [A, F]),
-        new("entry-types", typeof(EntryType), "Customs entry types", "Clearing & documents", "Customs regimes a clearing entry can be lodged under.", [A, O]),
-        new("container-types", typeof(ContainerType), "Container types", "Clearing & documents", "ISO size-type codes for containers.", [A, O]),
-        new("job-document-types", typeof(JobDocumentType), "Job document types", "Clearing & documents", "Documents a job file collects, and whether customers can see them.", [A, O]),
-        new("charge-types", typeof(ChargeType), "Charge types (rate card)", "Finance", "Billable services and pass-through disbursements, with default rates.", [A, F]),
-        new("expense-types", typeof(ExpenseType), "Expense types", "Finance", "What each unit may spend on a job, and whether it is normally recharged.", [A, F]),
-        new("cost-items", typeof(CostItem), "Trip cost items", "Finance", "Lines a trip budget (filling master) is built from.", [A, F, O]),
-        new("routes", typeof(Route), "Routes", "Routes", "Corridors trucks run, with distance, days and vehicle class.", [A, O]),
-        new("route-cost-lines", typeof(RouteCostLine), "Route cost lines", "Routes", "Standard quantity × rate per truck for each cost item on each route.", [A, O, F]),
-        new("route-stops", typeof(RouteStop), "Route stops", "Routes", "Check-in points along each route for tracking and the driver app.", [A, O]),
-        new("vehicle-types", typeof(VehicleType), "Vehicle types", "Fleet", "Truck, rigid, van and trailer classes.", [A, O]),
-        new("vehicles", typeof(Vehicle), "Vehicles", "Fleet", "Own and subcontracted trucks, rigids and vans.", [A, O]),
-        new("trailers", typeof(Trailer), "Trailers", "Fleet", "Trailers that pair with horses.", [A, O]),
-        new("drivers", typeof(Driver), "Drivers", "Fleet", "Own and subcontractor drivers.", [A, O]),
-        new("compliance-doc-types", typeof(ComplianceDocType), "Compliance document types", "Fleet", "Licences, insurance and permits tracked per vehicle or driver.", [A, O]),
-        new("mechanics", typeof(Mechanic), "Mechanics", "Workshop", "Workshop staff tasks can be assigned to.", [A, W]),
-        new("inspection-categories", typeof(InspectionCategory), "Inspection sections", "Workshop", "Checklist sections, also used as task categories, with the default mechanic.", [A, W]),
-        new("inspection-items", typeof(InspectionItem), "Inspection checklist items", "Workshop", "What an inspection checks, and the part usually needed when it fails.", [A, W]),
-        new("parts", typeof(Part), "Parts", "Workshop", "Spare parts catalogue, bins, stock, cost and reorder levels.", [A, W, S]),
-        new("tyre-sizes", typeof(TyreSize), "Tyre sizes", "Workshop", "Tyre sizes in use and their standard cost.", [A, W]),
-        new("tyre-positions", typeof(TyrePosition), "Tyre positions", "Workshop", "Wheel positions on trucks and trailers and the size each takes.", [A, W])
+        new("vehicles", typeof(Vehicle), "Trucks", [O]),
+        new("trailers", typeof(Trailer), "Trailers", [O]),
+        new("drivers", typeof(Driver), "Drivers", [O]),
+        new("customers", typeof(Customer), "Customers", [O, F]),
+        new("tyre-positions", typeof(TyrePosition), "Tyre positions", [], Lookup: true),
+        new("vehicle-types", typeof(VehicleType), "Vehicle types", [], Lookup: true),
+        new("suppliers", typeof(Supplier), "Suppliers", [], Lookup: true),
+        new("countries", typeof(Country), "Countries", [], Lookup: true),
+        new("currencies", typeof(Currency), "Currencies", [], Lookup: true)
     ];
+
+    /// Roles & permissions as the API enforces them (None, View, Edit, Approve per module).
+    static readonly string[] Modules = ["Job files", "Clearing", "Containers", "Filling masters", "Shipments & tracking", "Route master", "Billing", "Expenses", "Profitability", "Fleet", "Workshop", "Compliance"];
+    static readonly Dictionary<string, string[]> Matrix = new()
+    {
+        [Roles.Clerk] =       ["Edit", "Edit", "Edit", "Edit", "Edit", "View", "View", "Edit", "View", "View", "Edit", "Edit"],
+        [Roles.OpsManager] =  ["Approve", "Edit", "Edit", "Approve", "Edit", "Edit", "View", "Edit", "View", "Edit", "View", "Edit"],
+        [Roles.UnitHead] =    ["Edit", "View", "View", "View", "View", "View", "View", "Approve", "View", "View", "View", "View"],
+        [Roles.Finance] =     ["View", "View", "View", "View", "View", "View", "Approve", "Approve", "View", "View", "View", "View"],
+        [Roles.Workshop] =    ["View", "View", "View", "View", "View", "View", "View", "View", "View", "Edit", "Approve", "Edit"],
+        [Roles.Storekeeper] = ["View", "View", "View", "View", "View", "View", "View", "View", "View", "View", "Edit", "View"],
+        [Roles.Driver] =      ["None", "None", "None", "None", "Edit", "None", "None", "None", "None", "None", "None", "None"],
+        [Roles.Customer] =    ["View", "None", "View", "None", "View", "None", "View", "None", "None", "None", "None", "None"],
+        [Roles.Admin] =       ["Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve", "Approve"]
+    };
 
     static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static void MapMaster(this RouteGroupBuilder api)
+    public static void MapMasters(this RouteGroupBuilder api)
     {
-        var g = api.MapGroup("/master").WithTags("Master data");
+        var g = api.MapGroup("/master").WithTags("Masters");
+        g.MapGet("/roles", () => new { Modules, Roles = Matrix.Select(kv => new { Role = kv.Key, Levels = kv.Value }) });
         g.MapGet("/", (AppDb db, HttpContext ctx) =>
         {
             var actor = Actor.From(ctx);
-            return Defs.Select(d => new
+            return Defs.Where(d => !d.Lookup).Select(d => new
             {
-                d.Name, d.Label, d.Group, d.Description, d.AllowCreate, d.AllowDelete,
-                CanEdit = actor.Role == Roles.Admin || d.EditRoles.Contains(actor.Role),
+                d.Name, d.Label,
+                CanEdit = !d.Lookup && (actor.Role == Roles.Admin || d.EditRoles.Contains(actor.Role)),
                 Fields = Fields(db, d)
             });
         });
@@ -183,12 +181,15 @@ public static partial class MasterEndpoints
         catch (FormatException) { throw new DomainException("Invalid id.", 400); }
     }
 
-    static void RequireEdit(HttpContext ctx, MasterDef d) => Actor.From(ctx).Require(d.EditRoles);
+    static void RequireEdit(HttpContext ctx, MasterDef d)
+    {
+        if (d.Lookup) throw new DomainException($"{d.Label} are reference data and cannot be changed here.", 403);
+        Actor.From(ctx).Require(d.EditRoles);
+    }
 
     static async Task<IResult> Create(AppDb db, HttpContext ctx, string name, JsonElement body)
     {
         var d = Def(name); RequireEdit(ctx, d);
-        if (!d.AllowCreate) throw new DomainException($"New {d.Label.ToLowerInvariant()} cannot be added here.", 400);
         var entity = Activator.CreateInstance(d.Type)!;
         Apply(db, d, entity, body, isNew: true);
         db.Add(entity);
@@ -211,7 +212,6 @@ public static partial class MasterEndpoints
     static async Task<IResult> Delete(AppDb db, HttpContext ctx, string name, string id)
     {
         var d = Def(name); RequireEdit(ctx, d);
-        if (!d.AllowDelete) throw new DomainException($"{d.Label} cannot be deleted. Deactivate or edit instead.", 400);
         var entity = await db.FindAsync(d.Type, ParseKey(db, d.Type, id)) ?? throw new DomainException("Record not found.", 404);
         db.Remove(entity);
         db.Log("Master", $"{name}/{id}", Actor.From(ctx), "Deleted");

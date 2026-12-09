@@ -90,7 +90,7 @@ public static class JobEndpoints
         var revenue = j.Charges.Where(c => c.Kind == ChargeKind.Revenue).Sum(c => c.Revenue);
         var cost = j.Charges.Where(c => c.Kind == ChargeKind.Revenue).Sum(c => c.Cost)
                    + expenses.Where(e => !e.Rechargeable && e.Status is ExpStatus.Approved or ExpStatus.Paid).Sum(e => e.Amount);
-        var freeDays = await new AppSettings(db).Int(AppSettings.ContainerFreeDays);
+        var freeDays = await new AppSettings().Int(AppSettings.ContainerFreeDays);
         return Results.Ok(new
         {
             Job = JobRow(j, units),

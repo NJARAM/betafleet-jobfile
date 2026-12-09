@@ -1,39 +1,50 @@
 import { useMemo, useState } from 'react';
 import { api, useAction, useApi } from '../api';
-import { ErrorLine, Loading, Modal, PageTop, Pill, useToast } from '../ui';
+import { ErrorLine, Loading, Modal, PageTop, Pill, Tabs, useToast } from '../ui';
+import { ROLE_LABEL, useSession } from '../session';
+import { UsersPanel } from './Users';
 
 type Field = {
   name: string; label: string; type: 'text' | 'int' | 'decimal' | 'bool' | 'date' | 'ref'; ref?: string; required: boolean;
   isKey: boolean; generated: boolean; readOnly: boolean; maxLength?: number; options?: string[];
 };
-type Table = { name: string; label: string; group: string; description: string; allowCreate: boolean; allowDelete: boolean; canEdit: boolean; fields: Field[] };
+type Table = { name: string; label: string; canEdit: boolean; fields: Field[] };
 type Row = Record<string, unknown>;
 type Opt = { value: string | number; label: string; active: boolean };
 
-/** Maintenance for every master-data table. Columns, inputs and dropdowns come from the schema the API describes. */
-export default function MasterData() {
+type Roles = { modules: string[]; roles: { role: string; levels: string[] }[] };
+
+/** The prototype's Masters module: trucks, trailers, drivers, customers, users, roles & permissions. */
+export default function Masters() {
   const q = useApi<Table[]>('/master');
-  const [sel, setSel] = useState('customers');
+  const { user } = useSession();
+  const [tab, setTab] = useState('vehicles');
   return (
     <>
-      <PageTop crumb="Administration" title="Master data" sub="Reference lists every screen picks from: customers, suppliers, locations, rate card, routes, fleet, workshop and system settings." />
+      <PageTop crumb="Administration" title="Masters" sub="Trucks, trailers, drivers, customers, users and roles & permissions." />
       <Loading q={q}>{tables => {
-        const t = tables.find(x => x.name === sel) ?? tables[0];
-        const groups = [...new Set(tables.map(x => x.group))];
-        return <div className="grid2 g-list">
-          <nav className="card tight" aria-label="Master tables">
-            {groups.map(g => <div key={g}>
-              <div className="eyebrow" style={{ padding: '14px 16px 4px' }}>{g}</div>
-              <div className="listsel">{tables.filter(x => x.group === g).map(x => <button key={x.name} className={x.name === t.name ? 'on' : ''} onClick={() => setSel(x.name)}>
-                <span className="small" style={{ fontWeight: 600 }}>{x.label}</span>
-              </button>)}</div>
-            </div>)}
-          </nav>
-          <TableView key={t.name} t={t} />
-        </div>;
+        const tabs: [string, string][] = [...tables.map(t => [t.name, t.label] as [string, string]), ...(user!.role === 'admin' ? [['users', 'Users'] as [string, string]] : []), ['roles', 'Roles & permissions']];
+        const t = tables.find(x => x.name === tab);
+        return <>
+          <Tabs value={tab} onChange={setTab} tabs={tabs} />
+          <div className="tabbody">{t ? <TableView key={t.name} t={t} /> : tab === 'users' ? <UsersPanel /> : <RolesMatrix />}</div>
+        </>;
       }}</Loading>
     </>
   );
+}
+
+function RolesMatrix() {
+  const q = useApi<Roles>('/master/roles');
+  const kind: Record<string, string> = { Approve: 'p-ok', Edit: 'p-info', View: 'p-gray', None: 'p-gray' };
+  return <section className="card tight">
+    <div className="card-h"><div><h2>Roles & permissions</h2><div className="muted small">Access each role has per module, as the API enforces it.</div></div></div>
+    <Loading q={q}>{r => <div className="scroll"><table style={{ minWidth: 980 }}>
+      <thead><tr><th>Role</th>{r.modules.map(m => <th key={m} className="small">{m}</th>)}</tr></thead>
+      <tbody>{r.roles.map(x => <tr key={x.role}><td><b>{ROLE_LABEL[x.role] ?? x.role}</b></td>
+        {x.levels.map((l, i) => <td key={i}>{l === 'None' ? <span className="muted small">—</span> : <Pill s={l} kind={kind[l]} />}</td>)}</tr>)}</tbody>
+    </table></div>}</Loading>
+  </section>;
 }
 
 /** Loads the dropdown options of every table this one references, so foreign keys show names, not ids. */
@@ -61,10 +72,10 @@ function TableView({ t }: { t: Table }) {
   return (
     <section className="card tight">
       <div className="card-h">
-        <div><h2>{t.label}</h2><div className="muted small">{t.description}</div></div>
+        <div><h2>{t.label}</h2></div>
         <div className="row">
           <input className="inp" style={{ width: 200 }} placeholder="Search" aria-label="Search" value={search} onChange={e => setSearch(e.target.value)} />
-          {t.canEdit && t.allowCreate && <button className="btn pri" onClick={() => setEdit('new')}>+ Add</button>}
+          {t.canEdit && <button className="btn pri" onClick={() => setEdit('new')}>+ Add</button>}
         </div>
       </div>
       {!t.canEdit && <p className="muted small" style={{ margin: '12px 20px 0' }}>Read only for your role.</p>}
@@ -129,7 +140,7 @@ function EditModal({ t, row, opts, onClose }: { t: Table; row: Row | null; opts:
       {row && 'active' in row && <p className="muted small" style={{ margin: 0 }}>Records in use can't be deleted. Untick Active to hide them from new work.</p>}
       <ErrorLine error={save.error ?? del.error} />
       <div className="actions">
-        {row && t.allowDelete && <button className="btn bad" style={{ marginRight: 'auto' }} disabled={del.isPending} onClick={() => { if (confirm('Delete this record? This cannot be undone.')) del.mutate(); }}>Delete</button>}
+        {row && <button className="btn bad" style={{ marginRight: 'auto' }} disabled={del.isPending} onClick={() => { if (confirm('Delete this record? This cannot be undone.')) del.mutate(); }}>Delete</button>}
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn pri" disabled={save.isPending} onClick={() => save.mutate()}>{row ? 'Save' : 'Add'}</button>
       </div>
